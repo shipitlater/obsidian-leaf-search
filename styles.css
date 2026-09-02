@@ -1,0 +1,343 @@
+/* File Explorer target folder/file highlight */
+.leaf-search-folder-target {
+  background-color: var(--text-selection);
+  color: var(--text-normal);
+  border-radius: var(--radius-s);
+  transition: background-color 0.3s ease;
+}
+
+/* Modal styling */
+.modal-container:has(.leaf-search-modal) {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.leaf-search-modal .modal,
+.modal.leaf-search-modal {
+  padding: 0;
+  max-width: 650px;
+  width: 90vw;
+  overflow: hidden;
+  border-radius: var(--radius-m);
+  margin-top: 10vh;
+  margin-bottom: auto;
+  align-self: flex-start;
+}
+
+/* Hide default Obsidian modal header and close/header buttons */
+.leaf-search-modal .modal-header,
+.leaf-search-modal .modal-close-button,
+.leaf-search-modal .modal-header-button,
+.modal.leaf-search-modal .modal-header,
+.modal.leaf-search-modal .modal-close-button,
+.modal.leaf-search-modal .modal-header-button {
+  display: none !important;
+}
+
+.leaf-search {
+  display: flex;
+  flex-direction: column;
+  height: min(78vh, 720px);
+  height: min(78dvh, 720px);
+  max-height: 100%;
+  box-sizing: border-box;
+}
+
+/* Header */
+.leaf-search-header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  width: 100%;
+  height: var(--prompt-input-height, 40px);
+  padding: 0;
+  border-bottom: 1px solid var(--background-modifier-border);
+  box-sizing: border-box;
+}
+
+.leaf-search-header > input.leaf-search-input {
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  font-size: var(--font-ui-medium);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0 var(--size-4-4);
+  outline: none;
+  box-sizing: border-box;
+}
+
+.leaf-search-header > input.leaf-search-input:focus {
+  outline: none;
+  box-shadow: none;
+  border: 0;
+}
+
+/* Status message */
+.leaf-search-status {
+  flex-shrink: 0;
+  padding: var(--size-4-3) var(--size-4-4);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  text-align: center;
+}
+
+/* Results */
+.leaf-search-results {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--size-4-2) 0;
+}
+
+.leaf-search-section-header {
+  padding: var(--size-4-1) var(--size-4-4);
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-semibold);
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.leaf-search-section-items {
+  display: flex;
+  flex-direction: column;
+}
+
+.leaf-search-item {
+  display: flex;
+  align-items: center;
+  padding: var(--size-4-2) var(--size-4-4);
+  gap: var(--size-4-3);
+  cursor: pointer;
+  border-radius: var(--radius-s);
+  margin: 1px var(--size-4-2);
+}
+
+.leaf-search-item.is-selected {
+  background-color: var(--background-modifier-hover);
+}
+
+.leaf-search-item-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+}
+
+.leaf-search-item-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  gap: 2px;
+}
+
+.leaf-search-item-pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-faint);
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+}
+
+.leaf-search-item.is-selected .leaf-search-item-pin {
+  color: var(--text-normal);
+}
+
+/* Open tab context icon shown before the pin */
+.leaf-search-item-context-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-faint);
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+}
+
+.leaf-search-item.is-selected .leaf-search-item-context-icon {
+  color: var(--text-normal);
+}
+
+.leaf-search-item-hotkey {
+  flex-shrink: 0;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  background-color: var(--background-modifier-form-field);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  padding: 1px 6px;
+  font-family: var(--font-monospace);
+  line-height: 1.2;
+}
+
+.leaf-search-item.is-selected .leaf-search-item-hotkey {
+  color: var(--text-normal);
+  border-color: var(--text-muted);
+}
+
+.leaf-search-item-title {
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-medium);
+  color: var(--text-normal);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.leaf-search-item-path {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.leaf-search-item-excerpt {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.85;
+}
+
+.leaf-search-item-context {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.leaf-search-results.is-compact .leaf-search-item-context:empty {
+  display: none;
+}
+
+.leaf-search-item-frontmatter {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.leaf-search-item-frontmatter-label {
+  color: var(--text-faint);
+}
+
+.leaf-search-results.is-expanded .leaf-search-item-content {
+  display: grid;
+  grid-template-rows: repeat(2, 1.35em) 2.7em;
+  gap: 0;
+}
+
+.leaf-search-results.is-expanded .leaf-search-item-title {
+  grid-row: 1;
+  line-height: 1.35em;
+}
+
+.leaf-search-results.is-expanded .leaf-search-item-path {
+  grid-row: 2;
+  line-height: 1.35em;
+}
+
+.leaf-search-results.is-expanded .leaf-search-item-context {
+  grid-row: 3;
+  display: flex;
+  flex-direction: column;
+  height: 2.7em;
+  min-height: 2.7em;
+  line-height: 1.35em;
+}
+
+.leaf-search-results.is-expanded .leaf-search-item-context:not(.has-frontmatter) .leaf-search-item-excerpt {
+  display: -webkit-box;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.leaf-search-results.is-expanded .leaf-search-item-context.has-frontmatter .leaf-search-item-frontmatter,
+.leaf-search-results.is-expanded .leaf-search-item-context.has-frontmatter .leaf-search-item-excerpt {
+  height: 1.35em;
+  min-height: 1.35em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Highlight */
+.suggestion-highlight {
+  font-weight: var(--font-bold);
+  color: var(--text-accent);
+  text-decoration: underline;
+}
+
+/* Open Tab Accent Styling */
+.leaf-search-item.is-open-tab .leaf-search-item-icon {
+  color: var(--text-accent);
+}
+
+/* Footer & Keyboard Shortcuts */
+.leaf-search-footer {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--size-4-3);
+  padding: var(--size-4-2) var(--size-4-4);
+  border-top: 1px solid var(--background-modifier-border);
+  background-color: var(--background-secondary);
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
+.leaf-search-footer-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--size-4-1);
+  white-space: nowrap;
+}
+
+.leaf-search-footer-key {
+  display: inline-block;
+  font-size: var(--font-ui-smaller);
+  background-color: var(--background-modifier-form-field);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  padding: 1px 5px;
+  font-weight: var(--font-medium);
+  color: var(--text-normal);
+}
+
+.leaf-search-footer-desc {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
+body.is-mobile .leaf-search-modal .modal,
+body.is-mobile .modal.leaf-search-modal {
+  width: calc(100vw - 16px);
+  max-width: none;
+  max-height: min(calc(80vh - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)), 720px);
+  max-height: min(calc(80dvh - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)), 720px);
+  margin-top: calc(8px + env(safe-area-inset-top, 0px));
+  margin-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+}
+
+body.is-mobile .leaf-search {
+  height: min(calc(80vh - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)), 720px);
+  height: min(calc(80dvh - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)), 720px);
+}
