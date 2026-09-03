@@ -127,4 +127,11 @@ describe("LeafSearch 반응형 결과 레이아웃", () => {
     // vh 뒤에 dvh 선언을 배치해 지원하는 환경에서 남은 높이를 추적한다.
     expect(css).toMatch(/100dvh/);
   });
+
+  it("휴대전화 규칙은 태블릿 규칙보다 우선한다", () => {
+    // body.is-mobile 태블릿 규칙(0,4,1)이 .is-phone 휴대전화 규칙(0,4,0)을 이겨
+    // 아이폰에 태블릿 max-height·모서리·너비가 적용됐다. 휴대전화 셀렉터에 body를
+    // 붙여 동점으로 만든 뒤 파일 순서(휴대전화 블록이 뒤)로 이기게 한다.
+    expect(css).toContain("body.is-phone .modal.leaf-search-modal.prompt");
+  });
 });

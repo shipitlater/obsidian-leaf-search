@@ -427,8 +427,8 @@ body.is-mobile .modal.leaf-search-modal.prompt,
   background-color: color-mix(in srgb, var(--prompt-background, var(--background-primary)) var(--blur-opacity-m, 1), transparent);
 }
 
-.is-phone .leaf-search-modal.prompt,
-.is-phone .modal.leaf-search-modal.prompt {
+body.is-phone .leaf-search-modal.prompt,
+body.is-phone .modal.leaf-search-modal.prompt {
   left: 0;
   right: 0;
   margin: 0 auto;
