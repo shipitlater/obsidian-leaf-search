@@ -1,4 +1,5 @@
 import type { TFolder } from "obsidian";
+import { normalizeQuery } from "../utils/fileUtils";
 import { scoreKeywords } from "./keywordScorer";
 import type { FolderResult } from "./searchTypes";
 
@@ -17,7 +18,7 @@ export class FolderSearchService {
    */
   search(query: string, folders: readonly TFolder[]): FolderSearchResponse {
     const validFolders = folders.filter((folder) => !folder.isRoot());
-    const trimmedQuery = query.trim().normalize("NFC");
+    const trimmedQuery = normalizeQuery(query);
 
     if (trimmedQuery.length === 0) {
       const all = this.getAllSortedResults(validFolders);

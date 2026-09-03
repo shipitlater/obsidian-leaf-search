@@ -1,22 +1,23 @@
 import type { TFolder, Vault, Workspace } from "obsidian";
 import { t } from "../i18n/i18n";
 import type { ResultSection } from "../modal/modalTypes";
-import { isMarkdownFile } from "../utils/fileUtils";
+import { getParentDisplayPath, isMarkdownFile, normalizeQuery } from "../utils/fileUtils";
 import type { ExcerptService } from "./ExcerptService";
 import type { FolderSearchService } from "./FolderSearchService";
 import { selectFrontmatterMatch } from "./frontmatterMatch";
 import type { KeywordScore } from "./keywordScorer";
 import { scoreKeywords } from "./keywordScorer";
-import type { MarkdownIndexService } from "./MarkdownIndexService";
+import type { MarkdownIndexService, MarkdownSearchResult } from "./MarkdownIndexService";
 import type { OpenTabService } from "./OpenTabService";
+import { getRecentFileResults, mapBestOpenTabPerPath } from "./recentFilesProvider";
 import type {
   FolderResult,
   IndexState,
   MatchRange,
   NoteResult,
-  OpenTabCandidate,
   OpenTabResult,
   SearchResult,
+  StoredNote,
 } from "./searchTypes";
 
 export interface UnifiedSearchResponse {
@@ -27,7 +28,28 @@ export interface UnifiedSearchResponse {
 
 const MAX_UNIFIED_RESULTS = 50;
 const MAX_TAB_RESULTS = 50;
-const MAX_RECENT_FILES = 5;
+
+/** Resolves highlighting match ranges for the parent path if MiniSearch matched the path field. */
+function resolvePathMatchRanges(
+  storedNote: StoredNote | undefined,
+  title: string,
+  hit: MarkdownSearchResult,
+  excerptService: ExcerptService
+): MatchRange[] | undefined {
+  if (!storedNote || !hit.match || hit.terms.length === 0) {
+    return undefined;
+  }
+  const parentPathForHighlight = getParentDisplayPath(storedNote.path, title);
+  if (!parentPathForHighlight) {
+    return undefined;
+  }
+  const pathTerms = hit.terms.filter((term) => hit.match[term]?.includes("path"));
+  if (pathTerms.length === 0) {
+    return undefined;
+  }
+  const ranges = excerptService.calculateMatchRanges(parentPathForHighlight, pathTerms);
+  return ranges.length > 0 ? ranges : undefined;
+}
 
 /** Combines index, open-tab, excerpt, and folder sources into UI result sections. */
 export class SearchCoordinator {
@@ -42,101 +64,22 @@ export class SearchCoordinator {
     return this.markdownIndexService.subscribeState(listener);
   }
 
-  /** Picks the most recently active leaf to represent each open file. */
-  private mapBestOpenTabPerPath(openTabs: readonly OpenTabCandidate[]): Map<string, OpenTabCandidate> {
-    const bestOpenTabByPath = new Map<string, OpenTabCandidate>();
-    for (const tab of openTabs) {
-      const existing = bestOpenTabByPath.get(tab.path);
-      if (!existing || tab.lastActivatedAt > existing.lastActivatedAt) {
-        bestOpenTabByPath.set(tab.path, tab);
-      }
-    }
-    return bestOpenTabByPath;
-  }
-
-  /** Mirrors the renderer's display-path rule so highlight offsets stay aligned. */
-  private extractParentDisplayPathForHighlight(path: string, title: string): string {
-    const lastSlash = path.lastIndexOf("/");
-    if (lastSlash === -1) {
-      return "";
-    }
-    const directory = path.slice(0, lastSlash);
-    const filename = path.slice(lastSlash + 1);
-    const dotIndex = filename.lastIndexOf(".");
-    const stem = dotIndex > 0 ? filename.slice(0, dotIndex) : filename;
-    return stem === title ? directory : path;
-  }
-
-  /** Returns recent Markdown files, preserving open-tab behavior when possible. */
-  private getRecentFileResults(
-    workspace: Workspace,
-    vault: Vault
-  ): (NoteResult | OpenTabResult)[] {
-    if (typeof workspace.getLastOpenFiles !== "function") {
-      return [];
-    }
-
-    const openTabs = this.openTabService.getOpenTabs(workspace, vault);
-    const bestOpenTabByPath = this.mapBestOpenTabPerPath(openTabs);
-
-    const results: (NoteResult | OpenTabResult)[] = [];
-
-    // Obsidian updates its recent-file list later, so place the active file first.
-    const activeFile =
-      typeof workspace.getActiveFile === "function" ? workspace.getActiveFile() : null;
-    const mruPaths = workspace.getLastOpenFiles();
-    const orderedPaths = activeFile
-      ? [activeFile.path, ...mruPaths.filter((path) => path !== activeFile.path)]
-      : mruPaths;
-
-    for (const path of orderedPaths) {
-      const file = vault.getAbstractFileByPath(path);
-      if (!isMarkdownFile(file)) continue;
-
-      const bestTab = bestOpenTabByPath.get(path);
-      if (bestTab) {
-        results.push({
-          kind: "open-tab",
-          key: bestTab.key,
-          leaf: bestTab.leaf,
-          file: bestTab.file,
-          score: 0,
-          title: bestTab.title,
-          path: bestTab.path,
-          isDuplicated: bestTab.isDuplicated,
-          isPopout: bestTab.isPopout,
-          isPinned: bestTab.isPinned,
-          lastActivatedAt: bestTab.lastActivatedAt,
-        });
-      } else {
-        results.push({
-          kind: "note",
-          key: `note:${file.path}`,
-          file,
-          score: 0,
-          title: file.basename,
-          path: file.path,
-        });
-      }
-
-      if (results.length >= MAX_RECENT_FILES) break;
-    }
-
-    return results;
-  }
-
   /** Merges indexed notes and representative open tabs into one ranked list. */
   searchUnified(
     rawQuery: string,
     workspace: Workspace,
     vault: Vault
   ): UnifiedSearchResponse {
-    const query = rawQuery.normalize("NFC").trim();
+    const query = normalizeQuery(rawQuery);
     const indexState = this.markdownIndexService.getState();
 
     // An empty unified query shows recent files instead of searching the index.
     if (!query) {
-      const recentResults = this.getRecentFileResults(workspace, vault);
+      const recentResults = getRecentFileResults(
+        workspace,
+        vault,
+        this.openTabService
+      );
       if (recentResults.length === 0) {
         return {
           sections: [],
@@ -162,7 +105,7 @@ export class SearchCoordinator {
 
     const hits = this.markdownIndexService.search(query, 100);
     const openTabs = this.openTabService.getOpenTabs(workspace, vault);
-    const bestOpenTabByPath = this.mapBestOpenTabPerPath(openTabs);
+    const bestOpenTabByPath = mapBestOpenTabPerPath(openTabs);
 
     const queryTerms = query.split(/\s+/).filter(Boolean);
     const combinedResults: (OpenTabResult | NoteResult)[] = [];
@@ -187,26 +130,13 @@ export class SearchCoordinator {
         excerptRanges = gen.matchRanges;
       }
 
-      let pathMatchRanges: MatchRange[] | undefined;
-
       if (bestTab) {
-        // Highlight only terms MiniSearch confirms were matched in the path field.
-        if (storedNote && hit.match && hit.terms.length > 0) {
-          const parentPathForHighlight = this.extractParentDisplayPathForHighlight(
-            storedNote.path,
-            bestTab.title
-          );
-          if (parentPathForHighlight) {
-            const pathTerms = hit.terms.filter((term) => hit.match[term]?.includes("path"));
-            if (pathTerms.length > 0) {
-              const ranges = this.excerptService.calculateMatchRanges(
-                parentPathForHighlight,
-                pathTerms
-              );
-              if (ranges.length > 0) pathMatchRanges = ranges;
-            }
-          }
-        }
+        const pathMatchRanges = resolvePathMatchRanges(
+          storedNote,
+          bestTab.title,
+          hit,
+          this.excerptService
+        );
 
         const titleMatchRanges = this.excerptService.calculateMatchRanges(
           bestTab.title,
@@ -236,23 +166,12 @@ export class SearchCoordinator {
         const file = vault.getAbstractFileByPath(hit.id);
         if (!isMarkdownFile(file)) continue;
 
-        // Use the same strict term-field check for closed note results.
-        if (storedNote && hit.match && hit.terms.length > 0) {
-          const parentPathForHighlight = this.extractParentDisplayPathForHighlight(
-            storedNote.path,
-            file.basename
-          );
-          if (parentPathForHighlight) {
-            const pathTerms = hit.terms.filter((term) => hit.match[term]?.includes("path"));
-            if (pathTerms.length > 0) {
-              const ranges = this.excerptService.calculateMatchRanges(
-                parentPathForHighlight,
-                pathTerms
-              );
-              if (ranges.length > 0) pathMatchRanges = ranges;
-            }
-          }
-        }
+        const pathMatchRanges = resolvePathMatchRanges(
+          storedNote,
+          file.basename,
+          hit,
+          this.excerptService
+        );
 
         const titleMatchRanges = this.excerptService.calculateMatchRanges(
           file.basename,
@@ -321,7 +240,7 @@ export class SearchCoordinator {
     vault?: Vault
   ): ResultSection<OpenTabResult> {
     const openTabs = this.openTabService.getOpenTabs(workspace, vault);
-    const trimmedQuery = rawQuery.trim().normalize("NFC");
+    const trimmedQuery = normalizeQuery(rawQuery);
 
     // An empty tab query sorts open leaves by MRU before applying the result limit.
     if (trimmedQuery.length === 0) {
@@ -377,7 +296,7 @@ export class SearchCoordinator {
         let pathMatchRanges: MatchRange[] | undefined;
         const pathKeywords = scored.pathMatchedKeywords ?? [];
         if (pathKeywords.length > 0) {
-          const parentPath = this.extractParentDisplayPathForHighlight(tab.path, tab.title);
+          const parentPath = getParentDisplayPath(tab.path, tab.title);
           if (parentPath) {
             const ranges = this.excerptService.calculateMatchRanges(parentPath, pathKeywords);
             if (ranges.length > 0) pathMatchRanges = ranges;
