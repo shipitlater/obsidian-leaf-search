@@ -26,6 +26,16 @@
   margin: 0;
 }
 
+.modal.leaf-search-modal.prompt .modal-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+  margin: 0;
+}
+
 .leaf-search-modal .modal,
 .modal.leaf-search-modal {
   padding: 0;
@@ -50,8 +60,6 @@
   flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
-  max-height: 100%;
-  height: 100%;
   box-sizing: border-box;
   overflow: hidden;
 }
@@ -161,6 +169,9 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
   padding: var(--size-4-2) 0;
 }
 
@@ -405,6 +416,7 @@ body.is-mobile .modal.leaf-search-modal.prompt,
   position: absolute;
   top: var(--prompt-top);
   max-height: min(var(--prompt-max-height, 70vh), calc(100vh - var(--prompt-top) - var(--safe-area-inset-bottom, 0px)));
+  max-height: min(var(--prompt-max-height, 70vh), calc(100dvh - var(--prompt-top) - var(--safe-area-inset-bottom, 0px)));
   width: var(--prompt-width, 700px);
   max-width: var(--prompt-max-width, 80vw);
   height: auto;
@@ -426,11 +438,15 @@ body.is-mobile .modal.leaf-search-modal.prompt,
   border-radius: var(--touch-radius-xs, var(--radius-m)) var(--touch-radius-xs, var(--radius-m)) 0 0;
   padding-bottom: var(--safe-area-inset-bottom, 0px);
   max-height: 100vh;
+  max-height: 100dvh;
   height: calc(100vh - var(--prompt-top));
+  height: calc(100dvh - var(--prompt-top));
   box-shadow: var(--shadow-s, var(--shadow-l));
 }
 
 body.is-mobile .leaf-search {
-  height: 100%;
-  max-height: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+  max-height: none;
 }
