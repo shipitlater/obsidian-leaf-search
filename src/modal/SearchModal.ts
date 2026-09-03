@@ -65,6 +65,7 @@ export class SearchModal extends Modal {
     this.lastSearchedQuery = null;
     const { contentEl, modalEl } = this;
     modalEl.addClass("leaf-search-modal");
+    modalEl.addClass("prompt");
     contentEl.empty();
 
     // LeafSearch uses Escape and its own footer instead of Obsidian's close button.
@@ -80,7 +81,7 @@ export class SearchModal extends Modal {
     const headerEl = rootEl.createDiv({ cls: "leaf-search-header" });
 
     this.inputEl = headerEl.createEl("input", {
-      cls: "leaf-search-input",
+      cls: "leaf-search-input prompt-input",
       type: "text",
       attr: {
         role: "combobox",
@@ -105,7 +106,7 @@ export class SearchModal extends Modal {
     });
 
     this.resultsEl = rootEl.createDiv({
-      cls: "leaf-search-results",
+      cls: "leaf-search-results prompt-results",
       attr: {
         id: "leaf-search-results",
         role: "listbox",

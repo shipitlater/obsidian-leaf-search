@@ -2322,4 +2322,42 @@ describe("SearchModal", () => {
       expect(inputEl2.select).not.toHaveBeenCalled();
     });
   });
+
+  describe("prompt 레이아웃 병용", () => {
+    it("onOpen 시 modalEl에 leaf-search-modal과 prompt를 함께 부여한다", () => {
+      const { mockApp, mockSearchCoordinator, mockRevealAdapter, mockNavigationService } = createSetup();
+      const modal = new SearchModal(mockApp, "unified", mockSearchCoordinator, mockRevealAdapter, mockNavigationService);
+      modal.onOpen();
+      const modalEl = (modal as any).modalEl;
+      expect(modalEl.addClass).toHaveBeenCalledWith("leaf-search-modal");
+      expect(modalEl.addClass).toHaveBeenCalledWith("prompt");
+    });
+
+    it("검색 input에 prompt-input을 병용한다", () => {
+      const { mockApp, mockSearchCoordinator, mockRevealAdapter, mockNavigationService } = createSetup();
+      const modal = new SearchModal(mockApp, "unified", mockSearchCoordinator, mockRevealAdapter, mockNavigationService);
+      modal.onOpen();
+      const inputEl = (modal as any).inputEl;
+      // createEl 호출 시 cls에 prompt-input 포함 여부를 addClass 호출로 검증
+      const calls: string[] = (inputEl.addClass as any).mock.calls.flat() as string[];
+      const hasPromptInput = calls.some((cls) => typeof cls === "string" && cls.includes("prompt-input"));
+      // headerEl.createEl에서 전달된 cls가 inputEl.addClass로 기록되므로 prompt-input 포함을 확인
+      expect(hasPromptInput).toBe(true);
+      // 추가 검증: inputEl에 leaf-search-input도 함께 포함
+      const hasLeafInput = calls.some((cls) => typeof cls === "string" && cls.includes("leaf-search-input"));
+      expect(hasLeafInput).toBe(true);
+    });
+
+    it("결과 영역에 prompt-results를 병용한다", () => {
+      const { mockApp, mockSearchCoordinator, mockRevealAdapter, mockNavigationService } = createSetup();
+      const modal = new SearchModal(mockApp, "unified", mockSearchCoordinator, mockRevealAdapter, mockNavigationService);
+      modal.onOpen();
+      const resultsEl = (modal as any).resultsEl;
+      const calls: string[] = (resultsEl.addClass as any).mock.calls.flat() as string[];
+      const hasPromptResults = calls.some((cls) => typeof cls === "string" && cls.includes("prompt-results"));
+      expect(hasPromptResults).toBe(true);
+      const hasLeafResults = calls.some((cls) => typeof cls === "string" && cls.includes("leaf-search-results"));
+      expect(hasLeafResults).toBe(true);
+    });
+  });
 });
