@@ -1,7 +1,8 @@
 import { setIcon } from "obsidian";
 import { t } from "../i18n/i18n";
 import type { MatchRange } from "../search/searchTypes";
-import { isMacPlatform } from "../utils/platform";
+import { getParentDisplayPath } from "../utils/fileUtils";
+import { getPlatformModifiers } from "../utils/platform";
 import type { ResultSection, SearchResult } from "./modalTypes";
 
 const MAX_SECTION_COUNT = 50;
@@ -89,7 +90,7 @@ export class ResultRenderer {
       const pathEl = contentEl.createDiv({ cls: "leaf-search-item-path" });
       pathEl.setText(item.parentPath);
     } else if (item.kind === "note" || item.kind === "open-tab") {
-      const parentPath = this.extractParentDisplayPath(item);
+      const parentPath = getParentDisplayPath(item.path, item.title);
       if (parentPath) {
         const pathEl = contentEl.createDiv({ cls: "leaf-search-item-path" });
         const ranges = item.pathMatchRanges;
@@ -157,35 +158,14 @@ export class ResultRenderer {
 
     // The first ten flat results can be opened with Cmd/Ctrl and a digit.
     if (flatIndex >= 0 && flatIndex < 10) {
-      const isMac = isMacPlatform();
-      const modSymbol = isMac ? "⌘" : "Ctrl+";
+      const { quickOpenPrefix } = getPlatformModifiers();
       const numberKey = flatIndex === 9 ? "0" : `${flatIndex + 1}`;
 
       const hotkeyEl = itemEl.createSpan({ cls: "leaf-search-item-hotkey" });
-      hotkeyEl.setText(`${modSymbol}${numberKey}`);
+      hotkeyEl.setText(`${quickOpenPrefix}${numberKey}`);
     }
 
     return itemEl;
-  }
-
-  /**
-   * Returns the parent directory when the title matches the file stem.
-   * Otherwise returns the full path so renamed display titles remain unambiguous.
-   */
-  private extractParentDisplayPath(
-    item: Extract<SearchResult, { path: string }>
-  ): string {
-    const lastSlash = item.path.lastIndexOf("/");
-    if (lastSlash === -1) {
-      return "";
-    }
-
-    const directory = item.path.slice(0, lastSlash);
-    const filename = item.path.slice(lastSlash + 1);
-    const dotIndex = filename.lastIndexOf(".");
-    const stem = dotIndex > 0 ? filename.slice(0, dotIndex) : filename;
-
-    return stem === item.title ? directory : item.path;
   }
 
   /** Formats a section label with either its total count or recent marker. */

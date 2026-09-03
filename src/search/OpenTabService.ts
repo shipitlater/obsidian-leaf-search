@@ -2,8 +2,6 @@ import type { TFile, Vault, Workspace, WorkspaceLeaf } from "obsidian";
 import { isMarkdownFile } from "../utils/fileUtils";
 import type { OpenTabCandidate } from "./searchTypes";
 
-export const MAX_OPEN_TABS = 15;
-
 /** Resolves a Markdown file from either a loaded view or deferred view state. */
 function getMarkdownFileFromLeaf(leaf: WorkspaceLeaf, vault?: Vault): TFile | null {
   if (!leaf) return null;

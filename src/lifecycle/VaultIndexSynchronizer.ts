@@ -1,21 +1,11 @@
 import type { MetadataCache, Plugin, TAbstractFile, TFile, TFolder, Vault } from "obsidian";
 import type { MarkdownIndexService } from "../search/MarkdownIndexService";
 import { extractSearchNote } from "../search/noteExtraction";
-import { folderPrefix, isMarkdownFile } from "../utils/fileUtils";
+import { folderPrefix, isFolder, isMarkdownFile } from "../utils/fileUtils";
 
 interface PendingReindex {
   timer: ReturnType<typeof setTimeout>;
   generation: number;
-}
-
-function isFolder(file: unknown): file is TFolder {
-  return (
-    typeof file === "object" &&
-    file !== null &&
-    "path" in file &&
-    "children" in file &&
-    Array.isArray((file as { children: unknown }).children)
-  );
 }
 
 /** Mirrors vault and metadata events into the in-memory Markdown index. */
