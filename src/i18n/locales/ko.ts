@@ -45,6 +45,7 @@ export const ko: TranslationSchema = {
       files: "파일",
       folders: "폴더",
     },
+    clear: "검색어 삭제",
     status: {
       failed: "인덱스 생성에 실패했습니다. 플러그인을 다시 로드해주세요.",
       indexing: "문서를 인덱싱하는 중입니다...",

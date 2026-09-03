@@ -104,4 +104,13 @@ describe("LeafSearch 반응형 결과 레이아웃", () => {
     // to tie specificity and allow stylesheet ordering to win.
     expect(css).toContain("body.is-phone .modal.leaf-search-modal.prompt");
   });
+
+  it("모바일 삭제 버튼은 입력창 내부 우측에 절대 배치되고 모바일 입력창은 우측 여백을 확보한다", () => {
+    expect(rule(".leaf-search-header")).toMatch(/position:\s*relative/);
+    const clearBtn = rule(".leaf-search-clear-button");
+    expect(clearBtn).toMatch(/position:\s*absolute/);
+    expect(clearBtn).toMatch(/inset-inline-end:\s*var\(--size-4-2/);
+    expect(rule("body.is-mobile .leaf-search-header > input.leaf-search-input"))
+      .toMatch(/padding-inline-end:\s*var\(--size-4-10/);
+  });
 });

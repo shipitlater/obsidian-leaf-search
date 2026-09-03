@@ -31,27 +31,27 @@ describe("SearchModal 모바일 모드 전환", () => {
     vi.useRealTimers();
   });
 
-  it("desktop에서는 모바일 닫기 버튼과 segmented control을 만들지 않고 footer를 만든다", () => {
+  it("desktop에서는 모바일 삭제 버튼과 segmented control을 만들지 않고 footer를 만든다", () => {
     Object.assign(Platform as any, { isMobile: false, isPhone: false, isTablet: false, isDesktop: true });
     const { mockApp, mockSearchCoordinator, mockRevealAdapter, mockNavigationService } = createModalTestSetup();
     const modal = new SearchModal(mockApp, "unified", mockSearchCoordinator, mockRevealAdapter, mockNavigationService);
     modal.onOpen();
-    const mobileClose = (modal as any).mobileCloseButtonEl;
+    const mobileClear = (modal as any).mobileClearButtonEl;
     const modeSwitch = (modal as any).modeSwitchEl;
     const footer = (modal as any).footerEl;
-    expect(mobileClose).toBeNull();
+    expect(mobileClear).toBeNull();
     expect(modeSwitch).toBeNull();
     expect(Object.keys((modal as any).modeButtonEls).length).toBe(0);
     expect(footer).not.toBeNull();
     modal.onClose();
   });
 
-  it("tablet에서는 닫기 버튼과 segmented control 및 footer를 모두 만든다", () => {
+  it("tablet에서는 삭제 버튼과 segmented control 및 footer를 모두 만든다", () => {
     Object.assign(Platform as any, { isMobile: true, isPhone: false, isTablet: true, isDesktop: false });
     const { mockApp, mockSearchCoordinator, mockRevealAdapter, mockNavigationService } = createModalTestSetup();
     const modal = new SearchModal(mockApp, "unified", mockSearchCoordinator, mockRevealAdapter, mockNavigationService);
     modal.onOpen();
-    expect((modal as any).mobileCloseButtonEl).not.toBeNull();
+    expect((modal as any).mobileClearButtonEl).not.toBeNull();
     expect((modal as any).modeSwitchEl).not.toBeNull();
     expect((modal as any).modeButtonEls["unified"]).toBeDefined();
     expect((modal as any).modeButtonEls["folder"]).toBeDefined();
@@ -59,24 +59,24 @@ describe("SearchModal 모바일 모드 전환", () => {
     modal.onClose();
   });
 
-  it("phone에서는 닫기 버튼과 segmented control을 만들고 footer를 만들지 않는다", () => {
+  it("phone에서는 삭제 버튼과 segmented control을 만들고 footer를 만들지 않는다", () => {
     Object.assign(Platform as any, { isMobile: true, isPhone: true, isTablet: false, isDesktop: false });
     const { mockApp, mockSearchCoordinator, mockRevealAdapter, mockNavigationService } = createModalTestSetup();
     const modal = new SearchModal(mockApp, "unified", mockSearchCoordinator, mockRevealAdapter, mockNavigationService);
     modal.onOpen();
-    expect((modal as any).mobileCloseButtonEl).not.toBeNull();
+    expect((modal as any).mobileClearButtonEl).not.toBeNull();
     expect((modal as any).modeSwitchEl).not.toBeNull();
     expect((modal as any).footerEl).toBeNull();
     modal.onClose();
   });
 
-  it("mobile tabs 모드에서는 닫기 버튼만 만들고 segmented control은 만들지 않는다", () => {
+  it("mobile tabs 모드에서는 삭제 버튼만 만들고 segmented control은 만들지 않는다", () => {
     Object.assign(Platform as any, { isMobile: true, isPhone: true, isTablet: false });
     const { mockApp, mockSearchCoordinator, mockRevealAdapter, mockNavigationService } = createModalTestSetup();
     (mockSearchCoordinator as any).searchTabs = vi.fn().mockReturnValue({ id: "open-tabs", label: "열린 탭", items: [] });
     const modal = new SearchModal(mockApp, "tabs", mockSearchCoordinator, mockRevealAdapter, mockNavigationService);
     modal.onOpen();
-    expect((modal as any).mobileCloseButtonEl).not.toBeNull();
+    expect((modal as any).mobileClearButtonEl).not.toBeNull();
     expect((modal as any).modeSwitchEl).toBeNull();
     expect(Object.keys((modal as any).modeButtonEls).length).toBe(0);
     modal.onClose();
@@ -91,12 +91,12 @@ describe("SearchModal 모바일 모드 전환", () => {
     const modeSwitchEl = (modal as any).modeSwitchEl;
     const unifiedBtn = (modal as any).modeButtonEls["unified"];
     const folderBtn = (modal as any).modeButtonEls["folder"];
-    const closeBtn = (modal as any).mobileCloseButtonEl;
+    const clearBtn = (modal as any).mobileClearButtonEl;
     expect(modeSwitchEl.setAttribute).toHaveBeenCalledWith("role", "group");
     expect(modeSwitchEl.setAttribute).toHaveBeenCalledWith("aria-label", "검색 모드");
     expect(unifiedBtn.setAttribute).toHaveBeenCalledWith("aria-pressed", "true");
     expect(folderBtn.setAttribute).toHaveBeenCalledWith("aria-pressed", "false");
-    expect(closeBtn.setAttribute).toHaveBeenCalledWith("aria-label", "닫기");
+    expect(clearBtn.setAttribute).toHaveBeenCalledWith("aria-label", "검색어 삭제");
     expect(unifiedBtn.getAttribute("data-mode") ?? unifiedBtn.setAttribute).toBeDefined();
     expect(unifiedBtn.addClass).toHaveBeenCalledWith("is-active");
     modal.onClose();
@@ -170,16 +170,67 @@ describe("SearchModal 모바일 모드 전환", () => {
     modal.onClose();
   });
 
-  it("닫기 버튼 click은 SearchModal.close를 한 번 호출한다", () => {
+  it("모바일 삭제 버튼 click은 입력을 비우고 즉시 재검색하며 모달을 닫지 않는다", () => {
     Object.assign(Platform as any, { isMobile: true, isPhone: false });
     const { mockApp, mockSearchCoordinator, mockRevealAdapter, mockNavigationService } = createModalTestSetup();
     const modal = new SearchModal(mockApp, "unified", mockSearchCoordinator, mockRevealAdapter, mockNavigationService);
     modal.onOpen();
     const closeSpy = vi.spyOn(modal, "close");
-    const closeBtn = (modal as any).mobileCloseButtonEl as any;
-    const clickHandler = closeBtn.addEventListener.mock.calls.find((c: any) => c[0] === "click")?.[1];
-    clickHandler({} as Event);
-    expect(closeSpy).toHaveBeenCalledOnce();
+    const inputEl = getInputEl(modal);
+    inputEl.value = "something";
+    getState(modal).query = "something";
+    const clearBtn = (modal as any).mobileClearButtonEl as any;
+    inputEl.focus = vi.fn();
+    vi.mocked(mockSearchCoordinator.searchUnified).mockClear();
+
+    const clickHandler = clearBtn.addEventListener.mock.calls.find((c: any) => c[0] === "click")?.[1];
+    expect(clickHandler).toBeDefined();
+    clickHandler({ preventDefault: vi.fn(), stopPropagation: vi.fn() } as unknown as Event);
+
+    expect(inputEl.value).toBe("");
+    expect(getState(modal).query).toBe("");
+    expect(mockSearchCoordinator.searchUnified).toHaveBeenCalledWith("", expect.anything(), expect.anything());
+    expect(inputEl.focus).toHaveBeenCalled();
+    expect(closeSpy).not.toHaveBeenCalled();
+    expect(clearBtn.style.display).toBe("none");
+    modal.onClose();
+  });
+
+  it("모바일 삭제 버튼은 텍스트가 있을 때만 표시되고 빈 상태에서는 숨겨진다", () => {
+    Object.assign(Platform as any, { isMobile: true, isPhone: false });
+    const { mockApp, mockSearchCoordinator, mockRevealAdapter, mockNavigationService } = createModalTestSetup();
+    const modal = new SearchModal(mockApp, "unified", mockSearchCoordinator, mockRevealAdapter, mockNavigationService);
+    modal.onOpen();
+    const clearBtn = (modal as any).mobileClearButtonEl as any;
+    const inputEl = getInputEl(modal);
+
+    // Initial state with empty query
+    expect(clearBtn.style.display).toBe("none");
+
+    // After typing text
+    inputEl.value = "hello";
+    const inputHandler = inputEl.addEventListener.mock.calls.find((c: any) => c[0] === "input")?.[1];
+    inputHandler({} as Event);
+    expect(clearBtn.style.display).not.toBe("none");
+
+    // After clearing text via input event
+    inputEl.value = "";
+    inputHandler({} as Event);
+    expect(clearBtn.style.display).toBe("none");
+    modal.onClose();
+  });
+
+  it("모바일 삭제 버튼 pointerdown은 preventDefault를 호출한다", () => {
+    Object.assign(Platform as any, { isMobile: true, isPhone: false });
+    const { mockApp, mockSearchCoordinator, mockRevealAdapter, mockNavigationService } = createModalTestSetup();
+    const modal = new SearchModal(mockApp, "unified", mockSearchCoordinator, mockRevealAdapter, mockNavigationService);
+    modal.onOpen();
+    const clearBtn = (modal as any).mobileClearButtonEl as any;
+    const pointerdownHandler = clearBtn.addEventListener.mock.calls.find((c: any) => c[0] === "pointerdown")?.[1];
+    expect(pointerdownHandler).toBeDefined();
+    const preventDefault = vi.fn();
+    pointerdownHandler({ preventDefault } as unknown as Event);
+    expect(preventDefault).toHaveBeenCalled();
     modal.onClose();
   });
 

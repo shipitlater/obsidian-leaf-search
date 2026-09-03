@@ -46,6 +46,7 @@ export interface TranslationSchema {
       files: string;
       folders: string;
     };
+    clear: string;
     status: {
       failed: string;
       indexing: string;

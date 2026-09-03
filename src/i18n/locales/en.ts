@@ -45,6 +45,7 @@ export const en: TranslationSchema = {
       files: "Files",
       folders: "Folders",
     },
+    clear: "Clear input",
     status: {
       failed: "Failed to build index. Please reload the plugin.",
       indexing: "Indexing documents...",

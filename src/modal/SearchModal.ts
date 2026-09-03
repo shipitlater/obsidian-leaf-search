@@ -27,7 +27,7 @@ export class SearchModal extends Modal {
   private resultsEl: HTMLElement | null = null;
   private footerEl: HTMLElement | null = null;
   private modeSwitchEl: HTMLElement | null = null;
-  private mobileCloseButtonEl: HTMLButtonElement | null = null;
+  private mobileClearButtonEl: HTMLButtonElement | null = null;
   private modeButtonEls: Partial<Record<SwitchableSearchMode, HTMLButtonElement>> = {};
   private resultRenderer: ResultRenderer;
   private actionExecutor: ModalActionExecutor;
@@ -120,17 +120,23 @@ export class SearchModal extends Modal {
     }
 
     if (isMobile()) {
-      this.mobileCloseButtonEl = headerEl.createEl("button", {
-        cls: "leaf-search-mobile-close",
+      this.mobileClearButtonEl = headerEl.createEl("button", {
+        cls: "leaf-search-clear-button",
         attr: {
           type: "button",
-          "aria-label": t("modal.footer.close"),
+          "aria-label": t("modal.clear"),
         },
       }) as HTMLButtonElement;
-      this.mobileCloseButtonEl.setText("×");
-      this.addDomEvent(this.mobileCloseButtonEl, "click", () => {
-        this.close();
+      this.mobileClearButtonEl.setText("×");
+      this.addDomEvent(this.mobileClearButtonEl, "pointerdown", (event) => {
+        (event as PointerEvent).preventDefault();
       });
+      this.addDomEvent(this.mobileClearButtonEl, "click", (event) => {
+        event.preventDefault();
+        event.stopPropagation?.();
+        this.clearInput();
+      });
+      this.updateClearButtonVisibility();
     }
 
     if (isMobile() && this.state.mode !== "tabs") {
@@ -297,7 +303,7 @@ export class SearchModal extends Modal {
     this.resultsEl = null;
     this.footerEl = null;
     this.modeSwitchEl = null;
-    this.mobileCloseButtonEl = null;
+    this.mobileClearButtonEl = null;
     this.modeButtonEls = {};
     this.isExecuting = false;
     this.notifyCloseOwner();
@@ -320,9 +326,11 @@ export class SearchModal extends Modal {
     });
     this.addDomEvent(this.inputEl, "compositionend", () => {
       this.state.isComposing = false;
+      this.updateClearButtonVisibility();
       this.debounceSearch();
     });
     this.addDomEvent(this.inputEl, "input", () => {
+      this.updateClearButtonVisibility();
       this.debounceSearch();
     });
   }
@@ -421,14 +429,6 @@ export class SearchModal extends Modal {
         }
       }
     });
-
-    if (this.mobileCloseButtonEl) {
-      this.addDomEvent(this.mobileCloseButtonEl, "click", (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        this.close();
-      });
-    }
   }
 
   private addDomEvent<K extends keyof HTMLElementEventMap>(
@@ -457,6 +457,7 @@ export class SearchModal extends Modal {
         this.inputEl.value.length
       );
       this.state.query = result.query;
+      this.updateClearButtonVisibility();
       this.performSearch();
     }
   }
@@ -769,5 +770,29 @@ export class SearchModal extends Modal {
       this.state.selectedIndex = targetIndex;
       void this.executeSelectedItem({ isShift });
     }
+  }
+
+  private clearInput(): void {
+    if (!this.inputEl) {
+      return;
+    }
+    this.inputEl.value = "";
+    this.state.query = "";
+    this.historyManager.currentIndex = -1;
+    if (this.debounceTimer) {
+      clearTimeout(this.debounceTimer);
+      this.debounceTimer = null;
+    }
+    this.updateClearButtonVisibility();
+    this.performSearch();
+    this.inputEl.focus();
+  }
+
+  private updateClearButtonVisibility(): void {
+    if (!this.mobileClearButtonEl || !this.inputEl) {
+      return;
+    }
+    this.mobileClearButtonEl.style.display =
+      this.inputEl.value.length > 0 ? "" : "none";
   }
 }
