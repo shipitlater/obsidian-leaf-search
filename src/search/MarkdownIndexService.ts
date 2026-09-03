@@ -1,7 +1,8 @@
 import MiniSearch, { type SearchResult as MiniSearchResult } from "minisearch";
-import type { MetadataCache, TFile, Vault } from "obsidian";
-import { folderPrefix, isMarkdownFile } from "../utils/fileUtils";
-import { extractSearchNote } from "./noteExtraction";
+import type { MetadataCache, Vault } from "obsidian";
+import { InitialIndexBuilder } from "../lifecycle/InitialIndexBuilder";
+import { folderPrefix, normalizeQuery } from "../utils/fileUtils";
+import { IndexMutationJournal } from "./IndexMutationJournal";
 import type {
   IndexedNote,
   IndexState,
@@ -10,12 +11,6 @@ import type {
 } from "./searchTypes";
 
 export type { MarkdownSearchResult } from "./searchTypes";
-
-interface PendingIndexMutation {
-  kind: "reindex" | "remove-prefix";
-  path: string;
-  sequence: number;
-}
 
 type IndexStateListener = (state: IndexState) => void;
 
@@ -36,10 +31,8 @@ export class MarkdownIndexService {
   private stateListeners = new Set<IndexStateListener>();
   private buildSequence = 0;
   private activeBuildToken: number | null = null;
-  private mutationSequence = 0;
-  private pendingMutations = new Map<string, PendingIndexMutation>();
-  private changedPathSequences = new Map<string, number>();
-  private removedPrefixSequences = new Map<string, number>();
+  private journal = new IndexMutationJournal();
+  private builder = new InitialIndexBuilder();
   private isDisposed = false;
 
   constructor() {
@@ -106,14 +99,7 @@ export class MarkdownIndexService {
     if (this.activeBuildToken === null || this.isDisposed) {
       return;
     }
-
-    const sequence = ++this.mutationSequence;
-    this.changedPathSequences.set(path, sequence);
-    this.pendingMutations.set(`reindex:${path}`, {
-      kind: "reindex",
-      path,
-      sequence,
-    });
+    this.journal.markPathChanged(path);
   }
 
   /** Records a removed path tree that must be replayed after an active initial build. */
@@ -121,14 +107,7 @@ export class MarkdownIndexService {
     if (this.activeBuildToken === null || this.isDisposed) {
       return;
     }
-
-    const sequence = ++this.mutationSequence;
-    this.removedPrefixSequences.set(path, sequence);
-    this.pendingMutations.set(`remove-prefix:${path}`, {
-      kind: "remove-prefix",
-      path,
-      sequence,
-    });
+    this.journal.markPathRemoved(path);
   }
 
   private upsertInto(
@@ -180,9 +159,7 @@ export class MarkdownIndexService {
   clear(): void {
     this.buildSequence += 1;
     this.activeBuildToken = null;
-    this.pendingMutations.clear();
-    this.changedPathSequences.clear();
-    this.removedPrefixSequences.clear();
+    this.journal.clear();
     this.miniSearch = this.createMiniSearch();
     this.documents.clear();
     this.setState("idle");
@@ -200,7 +177,7 @@ export class MarkdownIndexService {
 
   /** Searches the current index and exposes the match metadata used by the UI. */
   search(rawQuery: string, limit = 100): MarkdownSearchResult[] {
-    const query = rawQuery.normalize("NFC").trim();
+    const query = normalizeQuery(rawQuery);
     if (!query) {
       return [];
     }
@@ -239,27 +216,27 @@ export class MarkdownIndexService {
 
     const buildToken = ++this.buildSequence;
     this.activeBuildToken = buildToken;
-    this.pendingMutations.clear();
-    this.changedPathSequences.clear();
-    this.removedPrefixSequences.clear();
+    this.journal.clear();
     this.setState("building");
     try {
       const files = vault.getMarkdownFiles();
       const indexedNotes: IndexedNote[] = [];
       const storedNotes: StoredNote[] = [];
 
+      const isBuildActive = (): boolean => this.isBuildActive(buildToken);
+
       for (let i = 0; i < files.length; i += chunkSize) {
         const chunk = files.slice(i, i + chunkSize);
 
-        const chunkResults = await this.processFilesWithConcurrency(
+        const chunkResults = await this.builder.processFilesWithConcurrency(
           chunk,
           vault,
           metadataCache,
           concurrency,
-          buildToken
+          isBuildActive
         );
 
-        if (!this.isBuildActive(buildToken)) {
+        if (!isBuildActive()) {
           if (this.state === "building" && this.activeBuildToken === null) {
             this.setState(this.documents.size > 0 ? "ready" : "idle");
           }
@@ -275,7 +252,7 @@ export class MarkdownIndexService {
 
         // Yield between chunks so Obsidian can keep processing UI and vault work.
         await Promise.resolve();
-        if (!this.isBuildActive(buildToken)) {
+        if (!isBuildActive()) {
           if (this.state === "building" && this.activeBuildToken === null) {
             this.setState(this.documents.size > 0 ? "ready" : "idle");
           }
@@ -292,7 +269,7 @@ export class MarkdownIndexService {
         for (let i = 0; i < indexedNotes.length; i += miniSearchChunkSize) {
           newMiniSearch.addAll(indexedNotes.slice(i, i + miniSearchChunkSize));
           await Promise.resolve();
-          if (!this.isBuildActive(buildToken)) {
+          if (!isBuildActive()) {
             if (this.state === "building" && this.activeBuildToken === null) {
               this.setState(this.documents.size > 0 ? "ready" : "idle");
             }
@@ -304,7 +281,7 @@ export class MarkdownIndexService {
         }
       }
 
-      if (!this.isBuildActive(buildToken)) {
+      if (!isBuildActive()) {
         if (this.state === "building" && this.activeBuildToken === null) {
           this.setState(this.documents.size > 0 ? "ready" : "idle");
         }
@@ -313,19 +290,23 @@ export class MarkdownIndexService {
       this.miniSearch = newMiniSearch;
       this.documents = newDocuments;
 
-      const reconciled = await this.reconcileInitialMutations(
+      const reconciled = await this.journal.reconcile({
         vault,
         metadataCache,
-        buildToken
-      );
-      if (!reconciled || !this.isBuildActive(buildToken)) {
+        isBuildActive,
+        readFile: (file) => this.builder.readFile(file, vault, metadataCache, isBuildActive),
+        miniSearch: this.miniSearch,
+        documents: this.documents,
+        upsertInto: this.upsertInto.bind(this),
+        removeFrom: this.removeFrom.bind(this),
+        removeByPathPrefixFrom: this.removeByPathPrefixFrom.bind(this),
+      });
+      if (!reconciled || !isBuildActive()) {
         return;
       }
 
       this.activeBuildToken = null;
-      this.pendingMutations.clear();
-      this.changedPathSequences.clear();
-      this.removedPrefixSequences.clear();
+      this.journal.clear();
       this.setState("ready");
     } catch (error) {
       if (!this.isBuildActive(buildToken)) {
@@ -351,150 +332,5 @@ export class MarkdownIndexService {
   private isBuildActive(buildToken: number): boolean {
     return this.activeBuildToken === buildToken && !this.isDisposed;
   }
-
-  private latestMutationSequenceForPath(path: string): number {
-    let latest = this.changedPathSequences.get(path) ?? 0;
-    for (const [prefix, sequence] of this.removedPrefixSequences) {
-      const normalizedPrefix = prefix.endsWith("/") ? prefix : `${prefix}/`;
-      if (path === prefix || path.startsWith(normalizedPrefix)) {
-        latest = Math.max(latest, sequence);
-      }
-    }
-    return latest;
-  }
-
-  /** Replays the mutation journal until no changes remain for the initial build. */
-  private async reconcileInitialMutations(
-    vault: Vault,
-    metadataCache: MetadataCache,
-    buildToken: number
-  ): Promise<boolean> {
-    while (this.isBuildActive(buildToken)) {
-      const mutations = Array.from(this.pendingMutations.values()).sort(
-        (left, right) => left.sequence - right.sequence
-      );
-      if (mutations.length === 0) {
-        return true;
-      }
-
-      for (const mutation of mutations) {
-        const key = `${mutation.kind}:${mutation.path}`;
-        const current = this.pendingMutations.get(key);
-        if (current?.sequence === mutation.sequence) {
-          this.pendingMutations.delete(key);
-        }
-
-        if (!this.isBuildActive(buildToken)) {
-          return false;
-        }
-
-        if (mutation.kind === "remove-prefix") {
-          this.removeByPathPrefixFrom(
-            this.miniSearch,
-            this.documents,
-            mutation.path
-          );
-          continue;
-        }
-
-        const expectedSequence = this.latestMutationSequenceForPath(
-          mutation.path
-        );
-        const file = vault.getAbstractFileByPath(mutation.path);
-        if (!isMarkdownFile(file)) {
-          this.removeFrom(this.miniSearch, this.documents, mutation.path);
-          continue;
-        }
-
-        const item = await this.readFile(
-          file,
-          vault,
-          metadataCache,
-          buildToken
-        );
-        if (!this.isBuildActive(buildToken)) {
-          return false;
-        }
-        if (
-          this.latestMutationSequenceForPath(mutation.path) !==
-          expectedSequence
-        ) {
-          continue;
-        }
-        if (!item) {
-          this.removeFrom(this.miniSearch, this.documents, mutation.path);
-          continue;
-        }
-
-        this.upsertInto(
-          this.miniSearch,
-          this.documents,
-          item.indexed,
-          item.stored
-        );
-      }
-    }
-
-    return false;
-  }
-
-  private async readFile(
-    file: TFile,
-    vault: Vault,
-    metadataCache: MetadataCache,
-    buildToken: number
-  ): Promise<{ indexed: IndexedNote; stored: StoredNote } | null> {
-    try {
-      if (!this.isBuildActive(buildToken)) {
-        return null;
-      }
-      const content = await vault.cachedRead(file);
-
-      const cache = metadataCache.getFileCache(file);
-      return extractSearchNote(file, content, cache);
-    } catch (error) {
-      if (this.isBuildActive(buildToken)) {
-        console.warn(
-          `[leaf-search] 파일 읽기 실패 건너뜀 (${file.path}):`,
-          error
-        );
-      }
-      return null;
-    }
-  }
-
-  /** Reads a file batch with a fixed number of workers while preserving result order. */
-  private async processFilesWithConcurrency(
-    files: TFile[],
-    vault: Vault,
-    metadataCache: MetadataCache,
-    concurrency: number,
-    buildToken: number
-  ): Promise<Array<{ indexed: IndexedNote; stored: StoredNote } | null>> {
-    const results: Array<{ indexed: IndexedNote; stored: StoredNote } | null> = [];
-    let currentIndex = 0;
-
-    const worker = async (): Promise<void> => {
-      while (currentIndex < files.length && this.isBuildActive(buildToken)) {
-        const index = currentIndex++;
-        const file = files[index];
-        if (!file) continue;
-
-        const item = await this.readFile(
-          file,
-          vault,
-          metadataCache,
-          buildToken
-        );
-        if (!this.isBuildActive(buildToken)) {
-          return;
-        }
-        results[index] = item;
-      }
-    };
-
-    const workers = Array.from({ length: Math.min(concurrency, files.length) }, () => worker());
-    await Promise.all(workers);
-    return results;
-  }
 }
+
