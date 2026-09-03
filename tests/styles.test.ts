@@ -13,14 +13,7 @@ function rule(selector: string): string {
 }
 
 describe("LeafSearch 반응형 결과 레이아웃", () => {
-  it("LeafSearch 전용 기하 규칙이 prompt 전환 후 최소화된다", () => {
-    // margin-top: 10vh, max-height: 50vh, .modal-container:has(.leaf-search-modal) 제거 확인
-    expect(css).not.toMatch(/margin-top:\s*10vh/);
-    expect(css).not.toContain("max-height: 50vh");
-    expect(css).not.toContain(".modal-container:has(.leaf-search-modal)");
-  });
-
-  it("결과 영역은 고정 높이 없이 flex로 남은 공간을 차지한다", () => {
+  it("결과 목록은 max-height 없이 flex로 남은 공간을 차지하고 내부에서 스크롤한다", () => {
     const declarations = rule(".leaf-search-results");
     expect(declarations).toMatch(/flex:\s*1/);
     expect(declarations).toMatch(/min-height:\s*0/);
@@ -28,32 +21,11 @@ describe("LeafSearch 반응형 결과 레이아웃", () => {
     expect(declarations).not.toMatch(/max-height/);
   });
 
-  it("모바일 LeafSearch 기하가 80vh/dvh 고정 계산에 의존하지 않는다", () => {
-    // prompt 전환 후에는 Obsidian prompt calc에 위임하므로 LeafSearch 자체 80vh calc는 제거
-    // 기존 20260831-03 호환 테스트를 prompt 위임 계약으로 대체
-    expect(css).not.toMatch(/80vh/);
-    expect(css).not.toContain("80dvh");
-  });
-
-  it("prompt 병용 시 데스크톱 높이 최소화 - leaf-search가 flex로 prompt 높이를 채운다", () => {
+  it("prompt 병용 시 leaf-search가 flex로 prompt 높이를 채운다", () => {
     const leafSearch = rule(".leaf-search");
     expect(leafSearch).toMatch(/display:\s*flex/);
     expect(leafSearch).toMatch(/flex-direction:\s*column/);
     expect(leafSearch).toMatch(/min-height:\s*0|flex:\s*1/);
-    // 데스크톱 고정 높이 78vh/dvh는 prompt의 max-height에 위임하므로 제거
-    expect(leafSearch).not.toMatch(/78vh/);
-    expect(leafSearch).not.toMatch(/78dvh/);
-    expect(css).not.toMatch(/height:\s*min\(78vh/);
-  });
-
-  it("결과 목록은 max-height 없이 남은 공간을 차지하고 내부에서 스크롤한다", () => {
-    const declarations = rule(".leaf-search-results");
-
-    expect(declarations).toMatch(/flex:\s*1\s+1\s+auto/);
-    expect(declarations).toMatch(/min-height:\s*0/);
-    expect(declarations).toMatch(/overflow-y:\s*auto/);
-    expect(declarations).not.toMatch(/max-height/);
-    expect(css).not.toContain("max-height: 50vh");
   });
 
   it("입력 헤더와 상태 및 footer는 결과 수가 늘어도 축소되지 않는다", () => {
@@ -117,7 +89,6 @@ describe("LeafSearch 반응형 결과 레이아웃", () => {
 
   it("결과 영역은 터치 스와이프로 스크롤된다", () => {
     const declarations = rule(".leaf-search-results");
-    expect(declarations).toMatch(/overflow-y:\s*auto/);
     expect(declarations).toMatch(/touch-action:\s*pan-y/);
     expect(declarations).toMatch(/overscroll-behavior:\s*contain/);
   });

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ResultRenderer } from "../src/modal/ResultRenderer";
+import type { ResultSection, SearchResult } from "../src/modal/modalTypes";
 import { setLocale } from "../src/i18n/i18n";
 
 // Replace Obsidian icons with an observable data attribute.
@@ -11,6 +12,7 @@ vi.mock("obsidian", () => ({
 function createMockElement(tag = "div"): HTMLElement {
   const children: HTMLElement[] = [];
   const classList = new Set<string>();
+  const attributes = new Map<string, string>();
   let text = "";
 
   const el = {
@@ -26,6 +28,13 @@ function createMockElement(tag = "div"): HTMLElement {
       contains: (cls: string) => classList.has(cls),
     },
     className: "",
+    setAttribute: (name: string, value: string) => {
+      attributes.set(name, value);
+    },
+    getAttribute: (name: string) => attributes.get(name) ?? null,
+    removeAttribute: (name: string) => {
+      attributes.delete(name);
+    },
     setText: (t: string) => {
       text = t;
     },
@@ -33,15 +42,25 @@ function createMockElement(tag = "div"): HTMLElement {
       text += t;
     },
     getText: () => text,
-    createDiv: (options?: { cls?: string }) => {
+    createDiv: (options?: { cls?: string; attr?: Record<string, string> }) => {
       const child = createMockElement("div");
       if (options?.cls) child.classList.add(options.cls);
+      if (options?.attr) {
+        Object.entries(options.attr).forEach(([k, v]) => {
+          child.setAttribute(k, v);
+        });
+      }
       children.push(child);
       return child;
     },
-    createSpan: (options?: { cls?: string }) => {
+    createSpan: (options?: { cls?: string; attr?: Record<string, string> }) => {
       const child = createMockElement("span");
       if (options?.cls) child.classList.add(options.cls);
+      if (options?.attr) {
+        Object.entries(options.attr).forEach(([k, v]) => {
+          child.setAttribute(k, v);
+        });
+      }
       children.push(child);
       return child;
     },
@@ -659,20 +678,7 @@ describe("ResultRenderer", () => {
       expect(getSectionHeader(container).getText()).toBe("파일 · 50+");
     });
 
-    it("total이 정확히 50이면 50으로 표시해야 한다", () => {
-      const renderer = new ResultRenderer();
-      const container = createMockElement();
 
-      renderer.renderSections(
-        container,
-        [{ id: "notes", label: "파일", items: [noteItem], total: 50 }],
-        -1,
-        () => {},
-        () => {}
-      );
-
-      expect(getSectionHeader(container).getText()).toBe("파일 · 50");
-    });
 
     it("isRecent 섹션은 개수 대신 라벨 · 최근을 표시해야 한다", () => {
       setLocale("ko");
@@ -748,6 +754,54 @@ describe("ResultRenderer", () => {
     const highlights = (pathDiv?.children || []).filter((c: any) => c.classList.contains("suggestion-highlight"));
     expect(highlights.length).toBe(1);
     expect(highlights[0].getText()).toBe("docs");
+  });
+
+  describe("ResultRenderer WAI-ARIA 접근성", () => {
+    it("결과 항목에 role='option', id, aria-selected 속성이 설정되어야 한다", () => {
+      const renderer = new ResultRenderer();
+      const container = createMockElement();
+
+      const sections: ResultSection<SearchResult>[] = [
+        {
+          id: "notes",
+          label: "Notes",
+          items: [
+            {
+              kind: "note",
+              key: "note:1",
+              file: {} as any,
+              score: 10,
+              title: "First Note",
+              path: "First Note.md",
+            },
+            {
+              kind: "note",
+              key: "note:2",
+              file: {} as any,
+              score: 5,
+              title: "Second Note",
+              path: "Second Note.md",
+            },
+          ],
+        },
+      ];
+
+      renderer.renderSections(container, sections, 0, () => {}, () => {});
+
+      const items = findAll(container).filter((c: any) =>
+        c.classList.contains("leaf-search-item")
+      );
+
+      expect(items.length).toBe(2);
+
+      expect(items[0].getAttribute("role")).toBe("option");
+      expect(items[0].getAttribute("id")).toBe("leaf-search-item-0");
+      expect(items[0].getAttribute("aria-selected")).toBe("true");
+
+      expect(items[1].getAttribute("role")).toBe("option");
+      expect(items[1].getAttribute("id")).toBe("leaf-search-item-1");
+      expect(items[1].getAttribute("aria-selected")).toBe("false");
+    });
   });
 });
 

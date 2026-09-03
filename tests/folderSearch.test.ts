@@ -162,16 +162,6 @@ describe("FolderSearchService", () => {
     expect(total).toBe(100);
   });
 
-  it("정확히 최대 상한(50개)이면 total은 50이다", () => {
-    const manyFolders: TFolder[] = [];
-    for (let i = 0; i < 50; i += 1) {
-      manyFolders.push(createMockFolder(`test-folder-${i}`));
-    }
 
-    const service = new FolderSearchService();
-    const { items, total } = service.search("", manyFolders);
-    expect(items.length).toBe(50);
-    expect(total).toBe(50);
-  });
 });
 

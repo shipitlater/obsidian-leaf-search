@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Notice, type App, type TFile, type WorkspaceLeaf } from "obsidian";
+import { setLocale } from "../src/i18n/i18n";
 import { NavigationService } from "../src/navigation/NavigationService";
 import { OpenTabService } from "../src/search/OpenTabService";
 import type { OpenTabResult } from "../src/search/searchTypes";
@@ -9,6 +10,10 @@ vi.mock("obsidian", () => ({
 }));
 
 describe("NavigationService", () => {
+  beforeEach(() => {
+    setLocale("ko");
+  });
+
   function createMockApp(options?: {
     isLeafAlive?: boolean;
     getLeafReturns?: WorkspaceLeaf;
@@ -235,5 +240,25 @@ describe("NavigationService", () => {
     );
     expect(Notice).toHaveBeenCalledOnce();
     consoleError.mockRestore();
+  });
+
+  it("존재하지 않는 파일을 openNote할 때 오류 없이 안전하게 Notice를 띄우고 종료한다", async () => {
+    const app = {
+      vault: {
+        getAbstractFileByPath: vi.fn().mockReturnValue(null),
+      },
+      workspace: {
+        getLeaf: vi.fn(),
+      },
+    } as unknown as App;
+
+    const openTabService = new OpenTabService();
+    const navigationService = new NavigationService(app, openTabService);
+
+    const invalidFile = { path: "Deleted/non-existent.md", basename: "non-existent" } as TFile;
+    await navigationService.openNote(invalidFile);
+
+    expect(Notice).toHaveBeenCalledWith("파일을 찾을 수 없습니다: non-existent");
+    expect(app.workspace.getLeaf).not.toHaveBeenCalled();
   });
 });

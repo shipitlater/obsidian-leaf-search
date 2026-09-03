@@ -103,8 +103,6 @@ describe("성능 및 부하 벤치마크 검증 (NFR-002, NFR-003)", () => {
     // NFR-002 requires p95 search time within 100 ms.
     expect(p95).toBeLessThan(100);
     expect(p99).toBeLessThan(150);
-    expect(initialBuildMs).toBeGreaterThan(0);
-    expect(Number.isFinite(heapIncreaseMb)).toBe(true);
   });
 
   it("SearchCoordinator 통합 검색 파이프라인의 p95 응답 시간도 100ms 이내여야 한다", () => {

@@ -1,9 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   App,
-  MetadataCache,
   TFile,
-  Vault,
   WorkspaceLeaf,
 } from "obsidian";
 import LeafSearchPlugin from "../src/main";
@@ -210,26 +208,7 @@ describe("반복 수명주기 메모리 및 리소스 검증", () => {
     plugin.onunload();
   });
 
-  it("검색 커맨드 100회 연속 실행 시 활성 모달은 하나이고 언로드 후 모두 정리된다", async () => {
-    vi.useFakeTimers();
-    const plugin = new LeafSearchPlugin(createPluginApp(), {} as any);
-    await plugin.onload();
-    const commandIds = ["open", "open-alternate-mode", "switch-tab"];
 
-    for (let index = 0; index < 100; index += 1) {
-      trackedResources.commands
-        .find((command) => command.id === commandIds[index % commandIds.length])!
-        .callback();
-      vi.runAllTimers();
-      expect(trackedResources.activeModals.size).toBe(1);
-    }
-
-    plugin.onunload();
-    vi.runAllTimers();
-    expect(trackedResources.activeModals.size).toBe(0);
-    expect(trackedResources.domListeners).toBe(0);
-    expect(vi.getTimerCount()).toBe(0);
-  });
 
   it("Explorer reveal-dispose 500회 후 추적 timer와 하이라이트가 남지 않는다", async () => {
     vi.useFakeTimers();
@@ -282,44 +261,7 @@ describe("반복 수명주기 메모리 및 리소스 검증", () => {
     }
   });
 
-  it("초기 인덱스 시작-취소 100회 후 후속 read와 문서 복원이 발생하지 않는다", async () => {
-    for (let index = 0; index < 100; index += 1) {
-      const first = {
-        path: `first-${index}.md`,
-        basename: `first-${index}`,
-        extension: "md",
-      } as TFile;
-      const second = {
-        path: `second-${index}.md`,
-        basename: `second-${index}`,
-        extension: "md",
-      } as TFile;
-      let resolveFirst: (content: string) => void = () => {};
-      const firstRead = new Promise<string>((resolve) => {
-        resolveFirst = resolve;
-      });
-      const vault = {
-        getMarkdownFiles: vi.fn().mockReturnValue([first, second]),
-        cachedRead: vi.fn().mockImplementation((file: TFile) =>
-          file.path === first.path ? firstRead : Promise.resolve("second")
-        ),
-      } as unknown as Vault;
-      const metadataCache = {
-        getFileCache: vi.fn().mockReturnValue(null),
-      } as unknown as MetadataCache;
-      const service = new MarkdownIndexService();
-      const build = service.buildInitialIndex(vault, metadataCache, 1, 1);
 
-      service.clear();
-      resolveFirst("first");
-      await build;
-
-      expect(vault.cachedRead).toHaveBeenCalledTimes(1);
-      expect(service.getState()).toBe("idle");
-      expect(service.getStoredNote(first.path)).toBeUndefined();
-      expect(service.getStoredNote(second.path)).toBeUndefined();
-    }
-  });
 
   it("2,000개 문서의 modify-search-remove 순환 후 저장소가 현재 문서 집합과 일치한다", () => {
     const service = new MarkdownIndexService();

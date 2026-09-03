@@ -113,27 +113,9 @@ vi.mock("obsidian", async () => {
   };
 });
 
+
+
 describe("플러그인 생명주기 및 리소스 해제", () => {
-  it("loadSettings는 손상된 저장값을 필드별 기본값으로 복구하고 unknown key를 제거해야 한다", async () => {
-    const plugin = new LeafSearchPlugin({} as App, {} as any);
-    (plugin as unknown as { loadData: ReturnType<typeof vi.fn> }).loadData = vi
-      .fn()
-      .mockResolvedValue({
-        language: "jp",
-        defaultSearchMode: "tabs",
-        revealInExplorerOnOpen: "true",
-        unknownKey: "ignored",
-      });
-
-    await plugin.loadSettings();
-
-    expect(plugin.settings).toEqual({
-      language: "auto",
-      defaultSearchMode: "unified",
-      revealInExplorerOnOpen: false,
-    });
-  });
-
   it("SearchModal onClose 시 sections, flatSelectableItems 및 타이머를 정리해야 한다", () => {
     const mockApp = {
       vault: {

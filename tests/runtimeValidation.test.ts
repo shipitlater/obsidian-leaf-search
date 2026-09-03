@@ -187,10 +187,6 @@ describe("런타임 검증 실행 환경", () => {
       ) => (args: string[], timeout?: number) => Promise<string>;
     };
 
-    expect(bridge.getActiveVaultPath).toBeTypeOf("function");
-    expect(bridge.prepareRuntimePlugin).toBeTypeOf("function");
-    expect(bridge.createVaultCommandRunner).toBeTypeOf("function");
-
     await expect(bridge.getActiveVaultPath!(runCommand)).resolves.toBe(realVaultPath);
     await expect(bridge.getActiveVaultPath!(async () => "")).rejects.toThrow(
       "활성 Obsidian 볼트의 절대 경로"
@@ -231,7 +227,6 @@ describe("런타임 검증 실행 환경", () => {
         ...args: unknown[]
       ) => Promise<unknown>;
     };
-    expect(bridge.dispatchScenario).toBeTypeOf("function");
 
     const runCommand = async (args: string[]): Promise<string> => {
       const code = args[1] ?? "";

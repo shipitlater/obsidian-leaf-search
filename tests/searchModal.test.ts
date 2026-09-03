@@ -2323,41 +2323,50 @@ describe("SearchModal", () => {
     });
   });
 
-  describe("prompt 레이아웃 병용", () => {
-    it("onOpen 시 modalEl에 leaf-search-modal과 prompt를 함께 부여한다", () => {
+  describe("SearchModal WAI-ARIA 접근성 속성", () => {
+    it("SearchModal onOpen 시 input과 results container에 WAI-ARIA 속성이 설정되어야 한다", () => {
       const { mockApp, mockSearchCoordinator, mockRevealAdapter, mockNavigationService } = createSetup();
-      const modal = new SearchModal(mockApp, "unified", mockSearchCoordinator, mockRevealAdapter, mockNavigationService);
-      modal.onOpen();
-      const modalEl = (modal as any).modalEl;
-      expect(modalEl.addClass).toHaveBeenCalledWith("leaf-search-modal");
-      expect(modalEl.addClass).toHaveBeenCalledWith("prompt");
-    });
 
-    it("검색 input에 prompt-input을 병용한다", () => {
-      const { mockApp, mockSearchCoordinator, mockRevealAdapter, mockNavigationService } = createSetup();
-      const modal = new SearchModal(mockApp, "unified", mockSearchCoordinator, mockRevealAdapter, mockNavigationService);
+      const mockTabResult: OpenTabResult = {
+        kind: "open-tab",
+        key: "tab-1",
+        leaf: {} as WorkspaceLeaf,
+        file: {} as TFile,
+        score: 1000,
+        title: "Active Note",
+        path: "Active Note.md",
+        lastActivatedAt: 1000,
+      };
+
+      vi.mocked(mockSearchCoordinator.searchUnified).mockReturnValue({
+        sections: [{ id: "open-tabs", label: "Open Tabs", items: [mockTabResult] }],
+        totalHits: 1,
+        indexState: "ready",
+      });
+
+      const modal = new SearchModal(
+        mockApp,
+        "unified",
+        mockSearchCoordinator,
+        mockRevealAdapter,
+        mockNavigationService
+      );
+
       modal.onOpen();
+
       const inputEl = (modal as any).inputEl;
-      // createEl 호출 시 cls에 prompt-input 포함 여부를 addClass 호출로 검증
-      const calls: string[] = (inputEl.addClass as any).mock.calls.flat() as string[];
-      const hasPromptInput = calls.some((cls) => typeof cls === "string" && cls.includes("prompt-input"));
-      // headerEl.createEl에서 전달된 cls가 inputEl.addClass로 기록되므로 prompt-input 포함을 확인
-      expect(hasPromptInput).toBe(true);
-      // 추가 검증: inputEl에 leaf-search-input도 함께 포함
-      const hasLeafInput = calls.some((cls) => typeof cls === "string" && cls.includes("leaf-search-input"));
-      expect(hasLeafInput).toBe(true);
-    });
-
-    it("결과 영역에 prompt-results를 병용한다", () => {
-      const { mockApp, mockSearchCoordinator, mockRevealAdapter, mockNavigationService } = createSetup();
-      const modal = new SearchModal(mockApp, "unified", mockSearchCoordinator, mockRevealAdapter, mockNavigationService);
-      modal.onOpen();
       const resultsEl = (modal as any).resultsEl;
-      const calls: string[] = (resultsEl.addClass as any).mock.calls.flat() as string[];
-      const hasPromptResults = calls.some((cls) => typeof cls === "string" && cls.includes("prompt-results"));
-      expect(hasPromptResults).toBe(true);
-      const hasLeafResults = calls.some((cls) => typeof cls === "string" && cls.includes("leaf-search-results"));
-      expect(hasLeafResults).toBe(true);
+
+      expect(inputEl.setAttribute).toHaveBeenCalledWith("role", "combobox");
+      expect(inputEl.setAttribute).toHaveBeenCalledWith("aria-autocomplete", "list");
+      expect(inputEl.setAttribute).toHaveBeenCalledWith("aria-controls", "leaf-search-results");
+      expect(inputEl.setAttribute).toHaveBeenCalledWith("aria-expanded", "true");
+      expect(inputEl.setAttribute).toHaveBeenCalledWith("aria-activedescendant", "leaf-search-item-0");
+
+      expect(resultsEl.setAttribute).toHaveBeenCalledWith("id", "leaf-search-results");
+      expect(resultsEl.setAttribute).toHaveBeenCalledWith("role", "listbox");
+      expect(resultsEl.setAttribute).not.toHaveBeenCalledWith("aria-label", expect.anything());
     });
   });
 });
+

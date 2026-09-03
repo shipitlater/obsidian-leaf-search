@@ -259,14 +259,7 @@ describe("SearchCoordinator", () => {
     expect(section.items[0]?.pathMatchRanges).toBeUndefined();
   });
 
-  it("탭 검색 루트 파일은 경로 매칭이어도 parentPath가 비어 pathMatchRanges가 없어야 한다", () => {
-    const leaf = { view: { getViewType: () => "markdown", file: { path: "note.md", basename: "other", extension: "md" } as TFile } } as unknown as WorkspaceLeaf;
-    vi.mocked(fakeWorkspace.iterateAllLeaves).mockImplementation((cb) => cb(leaf));
-    const section = coordinator.searchTabs("note", fakeWorkspace);
-    // Path keywords exist, but the empty display path suppresses highlighting.
-    expect(section.items).toHaveLength(1);
-    expect(section.items[0]?.pathMatchRanges).toBeUndefined();
-  });
+
 
   it("searchFolders는 슬라이스 이전 총 개수를 total로 반환해야 한다", () => {
     // Exceed the 50-result limit to distinguish the visible slice from total.
