@@ -1,18 +1,22 @@
 import type { App, TFile, TFolder, WorkspaceLeaf } from "obsidian";
+import {
+  expandFolderItem,
+  findFileTitleElement,
+  findFolderTitleElement,
+} from "./explorerDomResolver";
+import { ExplorerHighlighter } from "./ExplorerHighlighter";
 import type {
   ExtendedAppInternal,
   ExplorerRevealResult,
   FileExplorerPluginInstance,
   FileExplorerViewInternal,
 } from "./explorerInternalTypes";
-
-const TARGET_HIGHLIGHT_CLASS = "leaf-search-folder-target";
+import { ExplorerScrollHelper } from "./ExplorerScrollHelper";
 
 /** Isolates File Explorer internals used to reveal, center, and highlight paths. */
 export class ExplorerRevealAdapter {
-  private currentHighlightedEl: HTMLElement | null = null;
-  private highlightTimer: ReturnType<typeof setTimeout> | null = null;
-  private correctionTimers = new Set<ReturnType<typeof setTimeout>>();
+  private highlighter = new ExplorerHighlighter();
+  private scrollHelper = new ExplorerScrollHelper();
   private pendingAnimationFrames = new Map<
     number,
     (isCurrent: boolean) => void
@@ -24,6 +28,10 @@ export class ExplorerRevealAdapter {
   private operationSequence = 0;
   private activeOperation = 0;
   private isDisposed = false;
+
+  get correctionTimers(): Set<ReturnType<typeof setTimeout>> {
+    return this.scrollHelper.correctionTimers;
+  }
 
   constructor(private app: App) {}
 
@@ -88,7 +96,7 @@ export class ExplorerRevealAdapter {
     return this.revealTarget(folder, options, {
       collectAncestors: () => this.getAncestorsRootToLeaf(folder, false),
       findTargetElement: (view) =>
-        this.findFolderTitleElement(view, folder.path),
+        findFolderTitleElement(view, folder.path),
       ancestorFallbackReason:
         "Target folder element not materialized, highlighted closest ancestor",
       targetNotFoundReason: "Folder elements could not be located in DOM",
@@ -102,7 +110,7 @@ export class ExplorerRevealAdapter {
   ): Promise<ExplorerRevealResult> {
     return this.revealTarget(file, options, {
       collectAncestors: () => this.getAncestorsRootToLeaf(file.parent, true),
-      findTargetElement: (view) => this.findFileTitleElement(view, file.path),
+      findTargetElement: (view) => findFileTitleElement(view, file.path),
       runBeforeFrameWait: () => {
         // The host command helps materialize an active file before the DOM lookup.
         if (options?.focusTarget === false) return;
@@ -166,7 +174,6 @@ export class ExplorerRevealAdapter {
         this.app.workspace.setActiveLeaf?.(leaf, { focus: true });
       }
 
-
       const view = leaf.view as unknown as FileExplorerViewInternal;
       const fileExplorer = this.getFileExplorer();
 
@@ -185,7 +192,7 @@ export class ExplorerRevealAdapter {
         if (!this.isOperationCurrent(operation)) {
           return this.cancelledResult("Reveal request was superseded");
         }
-        this.expandFolderItem(view, ancestor.path);
+        expandFolderItem(view, ancestor.path);
       }
 
       specifics.runBeforeFrameWait?.();
@@ -204,6 +211,8 @@ export class ExplorerRevealAdapter {
         return this.cancelledResult("Reveal request was superseded");
       }
 
+      const isCurrent = (): boolean => this.isOperationCurrent(operation);
+
       if (targetEl) {
         // Keep the explorer's internal focus state aligned with the DOM focus.
         if (shouldFocus) {
@@ -217,8 +226,8 @@ export class ExplorerRevealAdapter {
           }
         }
 
-        this.centerElementInContainer(view, targetEl, operation);
-        this.applyHighlight(targetEl, shouldFocus, operation);
+        this.scrollHelper.centerElementInContainer(view, targetEl, isCurrent);
+        this.highlighter.applyHighlight(targetEl, shouldFocus, isCurrent);
 
         return {
           revealed: true,
@@ -228,10 +237,10 @@ export class ExplorerRevealAdapter {
       // If the target never appears, show the closest visible ancestor.
       for (let i = ancestors.length - 1; i >= 0; i -= 1) {
         const parentFolder = ancestors[i]!;
-        const parentEl = this.findFolderTitleElement(view, parentFolder.path);
+        const parentEl = findFolderTitleElement(view, parentFolder.path);
         if (parentEl) {
-          this.centerElementInContainer(view, parentEl, operation);
-          this.applyHighlight(parentEl, shouldFocus, operation);
+          this.scrollHelper.centerElementInContainer(view, parentEl, isCurrent);
+          this.highlighter.applyHighlight(parentEl, shouldFocus, isCurrent);
           return {
             revealed: true,
             reason: specifics.ancestorFallbackReason,
@@ -252,170 +261,6 @@ export class ExplorerRevealAdapter {
         reason: error instanceof Error ? error.message : String(error),
       };
     }
-  }
-
-  /** Centers a row immediately and repeats after layout changes at 60 ms and 160 ms. */
-  private centerElementInContainer(
-    view: FileExplorerViewInternal,
-    targetEl: HTMLElement,
-    operation: number
-  ): void {
-    const performScroll = () => {
-      if (!this.isOperationCurrent(operation)) {
-        return;
-      }
-      // Start with the standard browser scroll behavior.
-      if (typeof targetEl.scrollIntoView === "function") {
-        targetEl.scrollIntoView({ block: "center", inline: "nearest" });
-      }
-
-      // Correct any remaining offset against the actual explorer scroll container.
-      const container =
-        view.navFileContainerEl ||
-        (typeof targetEl.closest === "function"
-          ? targetEl.closest<HTMLElement>(".nav-files-container")
-          : null) ||
-        (view.containerEl?.querySelector<HTMLElement>(".nav-files-container") ?? null);
-
-      if (
-        container &&
-        typeof container.getBoundingClientRect === "function" &&
-        typeof targetEl.getBoundingClientRect === "function"
-      ) {
-        const containerRect = container.getBoundingClientRect();
-        const targetRect = targetEl.getBoundingClientRect();
-        if (containerRect.height > 0 && targetRect.height > 0) {
-          const targetCenter = targetRect.top + targetRect.height / 2;
-          const containerCenter = containerRect.top + containerRect.height / 2;
-          const diff = targetCenter - containerCenter;
-
-          if (Math.abs(diff) > 2) {
-            container.scrollTop += diff;
-          }
-        }
-      }
-    };
-
-    performScroll();
-
-    // Recheck after both the sidebar animation and final layout pass.
-    if (typeof setTimeout === "function") {
-      this.scheduleCorrection(operation, performScroll, 60);
-
-      this.scheduleCorrection(operation, performScroll, 160);
-    }
-  }
-
-  private scheduleCorrection(
-    operation: number,
-    callback: () => void,
-    delayMs: number
-  ): void {
-    const timer = setTimeout(() => {
-      this.correctionTimers.delete(timer);
-      if (this.isOperationCurrent(operation)) {
-        callback();
-      }
-    }, delayMs);
-    this.correctionTimers.add(timer);
-  }
-
-
-
-  /** Expands a folder through the internal item API or a DOM click fallback. */
-  private expandFolderItem(
-    view: FileExplorerViewInternal,
-    folderPath: string
-  ): void {
-    const item = view.fileItems?.[folderPath];
-    if (item && typeof item.setCollapsed === "function") {
-      item.setCollapsed(false);
-      return;
-    }
-
-    // Use the visible row when the internal item API is unavailable.
-    const folderTitle = this.findFolderTitleElement(
-      view,
-      folderPath
-    );
-    if (folderTitle) {
-      const folderContainer = folderTitle.closest(".nav-folder");
-      if (folderContainer?.classList.contains("is-collapsed")) {
-        folderTitle.click();
-      }
-    }
-  }
-
-  /** Finds a file or folder title through internal items before querying the DOM. */
-  private findTreeTitleElement(
-    view: FileExplorerViewInternal,
-    path: string,
-    kind: "file" | "folder"
-  ): HTMLElement | null {
-    const selector = kind === "folder" ? ".nav-folder-title" : ".nav-file-title";
-
-    // Internal items are more reliable when the row has already been mounted.
-    const item = view.fileItems?.[path];
-    if (item) {
-      if (item.selfEl) return item.selfEl;
-      if (kind === "folder" && item.titleEl) return item.titleEl;
-      if (item.el) {
-        const title = item.el.querySelector<HTMLElement>(selector);
-        if (title) return title;
-        return item.el;
-      }
-    }
-
-    // Fall back to data-path selectors across supported explorer DOM shapes.
-    const rootContainer =
-      view.navFileContainerEl ||
-      view.containerEl ||
-      null;
-
-    if (!rootContainer) {
-      return null;
-    }
-
-    const escapedPath = this.escapeSelector(path);
-
-    if (kind === "folder") {
-      const pathEl = rootContainer.querySelector<HTMLElement>(
-        `[data-path="${escapedPath}"] ${selector}, ${selector}[data-path="${escapedPath}"], [data-path="${escapedPath}"]`
-      );
-      if (pathEl) {
-        if (pathEl.classList.contains(selector.slice(1))) return pathEl;
-        const innerTitle = pathEl.querySelector<HTMLElement>(selector);
-        if (innerTitle) return innerTitle;
-        return pathEl;
-      }
-      return null;
-    }
-
-    return rootContainer.querySelector<HTMLElement>(
-      `[data-path="${escapedPath}"] ${selector}, ${selector}[data-path="${escapedPath}"]`
-    );
-  }
-
-  /** Finds a file title element for a vault path. */
-  private findFileTitleElement(
-    view: FileExplorerViewInternal,
-    filePath: string
-  ): HTMLElement | null {
-    return this.findTreeTitleElement(view, filePath, "file");
-  }
-
-  /** Finds a folder title element for a vault path. */
-  private findFolderTitleElement(
-    view: FileExplorerViewInternal,
-    folderPath: string
-  ): HTMLElement | null {
-    return this.findTreeTitleElement(view, folderPath, "folder");
-  }
-
-
-  /** Escapes path characters that can break an attribute selector. */
-  private escapeSelector(selector: string): string {
-    return selector.replace(/["\\]/g, "\\$&");
   }
 
   /** Polls once per frame until a virtualized explorer row is rendered. */
@@ -459,57 +304,9 @@ export class ExplorerRevealAdapter {
     });
   }
 
-  /** Highlights a row, optionally focuses it, and removes the highlight after 2 seconds. */
-  private applyHighlight(
-    el: HTMLElement,
-    focus: boolean,
-    operation: number
-  ): void {
-    if (!this.isOperationCurrent(operation)) {
-      return;
-    }
-
-    if (this.highlightTimer) {
-      clearTimeout(this.highlightTimer);
-      this.highlightTimer = null;
-    }
-
-    el.classList.add(TARGET_HIGHLIGHT_CLASS);
-    this.currentHighlightedEl = el;
-
-    if (focus && typeof el.focus === "function") {
-      el.tabIndex = -1;
-      el.focus({ preventScroll: true });
-    }
-
-    if (typeof setTimeout === "function") {
-      this.highlightTimer = setTimeout(() => {
-        this.highlightTimer = null;
-        if (this.isOperationCurrent(operation)) {
-          this.clearHighlight();
-        }
-      }, 2000);
-    }
-  }
-
   /** Removes every highlight owned by this adapter. */
   clearHighlight(): void {
-    if (this.highlightTimer) {
-      clearTimeout(this.highlightTimer);
-      this.highlightTimer = null;
-    }
-
-    if (this.currentHighlightedEl) {
-      this.currentHighlightedEl.classList.remove(TARGET_HIGHLIGHT_CLASS);
-      this.currentHighlightedEl = null;
-    }
-
-    if (typeof document !== "undefined") {
-      const highlighted = document.querySelectorAll(
-        `.${TARGET_HIGHLIGHT_CLASS}`
-      );
-      highlighted.forEach((el) => el.classList.remove(TARGET_HIGHLIGHT_CLASS));
-    }
+    this.highlighter.clearHighlight();
   }
 
   /** Cancels pending reveal work and removes any active highlight. */
@@ -542,10 +339,7 @@ export class ExplorerRevealAdapter {
   }
 
   private cancelPendingAsyncResources(): void {
-    for (const timer of this.correctionTimers) {
-      clearTimeout(timer);
-    }
-    this.correctionTimers.clear();
+    this.scrollHelper.cancelCorrectionTimers();
 
     for (const [frame, resolve] of this.pendingAnimationFrames) {
       if (typeof cancelAnimationFrame === "function") {
@@ -570,3 +364,4 @@ export class ExplorerRevealAdapter {
     };
   }
 }
+
