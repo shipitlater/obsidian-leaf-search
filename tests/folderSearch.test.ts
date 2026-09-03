@@ -162,6 +162,44 @@ describe("FolderSearchService", () => {
     expect(total).toBe(100);
   });
 
+  it("상위 폴더 경로(parentPath)에 검색어가 일치할 때 pathMatchRanges가 올바르게 계산되어야 한다", () => {
+    const service = new FolderSearchService();
+    const parent = createMockFolder("Projects/AI 단타 투자 정보 분석 시스템");
+    const child = createMockFolder("Projects/AI 단타 투자 정보 분석 시스템/Ops");
+    const { items: results } = service.search("분석", [parent, child]);
 
+    const childResult = results.find((r) => r.folder.path === "Projects/AI 단타 투자 정보 분석 시스템/Ops");
+    expect(childResult).toBeDefined();
+    expect(childResult?.title).toBe("Ops");
+    expect(childResult?.titleMatchRanges).toBeUndefined();
+    expect(childResult?.parentPath).toBe("Projects/AI 단타 투자 정보 분석 시스템");
+    expect(childResult?.pathMatchRanges).toBeDefined();
+    expect(childResult?.pathMatchRanges).toEqual([{ from: 21, to: 23 }]);
+  });
+
+  it("폴더명과 상위 폴더 경로 모두에 검색어가 일치할 때 양쪽 모두 매치 구간이 생성되어야 한다", () => {
+    const service = new FolderSearchService();
+    const folder = createMockFolder("projects/archive-projects");
+    const { items: results } = service.search("projects", [folder]);
+
+    expect(results.length).toBe(1);
+    const result = results[0]!;
+    expect(result.title).toBe("archive-projects");
+    expect(result.parentPath).toBe("projects");
+    expect(result.titleMatchRanges).toBeDefined();
+    expect(result.pathMatchRanges).toBeDefined();
+    expect(result.pathMatchRanges).toEqual([{ from: 0, to: 8 }]);
+  });
+
+  it("루트 바로 아래 폴더는 parentPath가 '/'이며 pathMatchRanges가 undefined여야 한다", () => {
+    const service = new FolderSearchService();
+    const folder = createMockFolder("projects");
+    const { items: results } = service.search("projects", [folder]);
+
+    expect(results.length).toBe(1);
+    const result = results[0]!;
+    expect(result.parentPath).toBe("/");
+    expect(result.pathMatchRanges).toBeUndefined();
+  });
 });
 

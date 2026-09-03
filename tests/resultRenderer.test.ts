@@ -756,6 +756,61 @@ describe("ResultRenderer", () => {
     expect(highlights[0].getText()).toBe("docs");
   });
 
+  it("folder에서도 pathMatchRanges가 있으면 상위 폴더 경로 하이라이트가 동작해야 한다", () => {
+    const renderer = new ResultRenderer();
+    const container = createMockElement();
+    const rendered = renderer.renderItem(
+      container,
+      {
+        kind: "folder",
+        key: "projects/obsidian/plugins",
+        folder: {} as any,
+        score: 10,
+        title: "plugins",
+        parentPath: "projects/obsidian",
+        pathMatchRanges: [{ from: 9, to: 17 }],
+      },
+      false,
+      () => {},
+      () => {}
+    );
+    const pathDiv = findAll(rendered).find((c: any) =>
+      c.classList.contains("leaf-search-item-path")
+    );
+    const highlights = (pathDiv?.children || []).filter((c: any) =>
+      c.classList.contains("suggestion-highlight")
+    );
+    expect(highlights.length).toBe(1);
+    expect(highlights[0].getText()).toBe("obsidian");
+  });
+
+  it("folder에서 pathMatchRanges가 없으면 상위 폴더 경로가 일반 텍스트로 렌더되어야 한다", () => {
+    const renderer = new ResultRenderer();
+    const container = createMockElement();
+    const rendered = renderer.renderItem(
+      container,
+      {
+        kind: "folder",
+        key: "projects/obsidian/plugins",
+        folder: {} as any,
+        score: 10,
+        title: "plugins",
+        parentPath: "projects/obsidian",
+      },
+      false,
+      () => {},
+      () => {}
+    );
+    const pathDiv = findAll(rendered).find((c: any) =>
+      c.classList.contains("leaf-search-item-path")
+    );
+    expect(pathDiv?.getText()).toBe("projects/obsidian");
+    const highlights = (pathDiv?.children || []).filter((c: any) =>
+      c.classList.contains("suggestion-highlight")
+    );
+    expect(highlights.length).toBe(0);
+  });
+
   describe("ResultRenderer WAI-ARIA 접근성", () => {
     it("결과 항목에 role='option', id, aria-selected 속성이 설정되어야 한다", () => {
       const renderer = new ResultRenderer();

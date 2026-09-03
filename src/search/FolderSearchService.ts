@@ -1,7 +1,8 @@
 import type { TFolder } from "obsidian";
 import { normalizeQuery } from "../utils/fileUtils";
+import { calculateMatchRanges } from "./fuzzyUtils";
 import { scoreKeywords } from "./keywordScorer";
-import type { FolderResult } from "./searchTypes";
+import type { FolderResult, MatchRange } from "./searchTypes";
 
 export const MAX_FOLDER_RESULTS = 50;
 
@@ -42,14 +43,24 @@ export class FolderSearchService {
         let totalScore = scored.totalScore - depth * 5;
         totalScore -= folder.path.length * 0.05;
 
+        const parentPath = this.extractParentPath(folder);
+        let pathMatchRanges: MatchRange[] | undefined;
+        if (parentPath !== "/" && keywords.length > 0) {
+          const ranges = calculateMatchRanges(parentPath, keywords);
+          if (ranges.length > 0) {
+            pathMatchRanges = ranges;
+          }
+        }
+
         scoredResults.push({
           kind: "folder",
           key: folder.path,
           folder,
           score: totalScore,
           title: folder.name,
-          parentPath: this.extractParentPath(folder),
+          parentPath,
           titleMatchRanges: scored.mergedRanges.length > 0 ? scored.mergedRanges : undefined,
+          pathMatchRanges,
         });
       }
     }

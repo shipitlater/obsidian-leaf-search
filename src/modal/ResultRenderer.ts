@@ -88,7 +88,12 @@ export class ResultRenderer {
 
     if (item.kind === "folder") {
       const pathEl = contentEl.createDiv({ cls: "leaf-search-item-path" });
-      pathEl.setText(item.parentPath);
+      const ranges = item.pathMatchRanges;
+      if (ranges && ranges.length > 0) {
+        this.renderHighlightedText(pathEl, item.parentPath, ranges);
+      } else {
+        pathEl.setText(item.parentPath);
+      }
     } else if (item.kind === "note" || item.kind === "open-tab") {
       const parentPath = getParentDisplayPath(item.path, item.title);
       if (parentPath) {

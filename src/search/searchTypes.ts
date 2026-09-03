@@ -47,6 +47,7 @@ export interface FolderResult {
   title: string;
   parentPath: string;
   titleMatchRanges?: MatchRange[];
+  pathMatchRanges?: MatchRange[];
 }
 
 export interface OpenTabCandidate {

@@ -1,5 +1,5 @@
 import type { MatchRange, StoredNote } from "./searchTypes";
-import { mergeMatchRanges } from "./fuzzyUtils";
+import { calculateMatchRanges } from "./fuzzyUtils";
 
 const SNIPPET_MAX_LENGTH = 140;
 
@@ -70,26 +70,7 @@ export class ExcerptService {
 
   /** Finds and merges every literal term match in display text. */
   calculateMatchRanges(text: string, terms: string[]): MatchRange[] {
-    if (!text || terms.length === 0) return [];
-
-    const lowerText = text.toLowerCase();
-    const rawRanges: MatchRange[] = [];
-
-    for (const term of terms) {
-      if (!term) continue;
-      let startIndex = 0;
-      while (startIndex < lowerText.length) {
-        const foundIndex = lowerText.indexOf(term, startIndex);
-        if (foundIndex === -1) break;
-        rawRanges.push({
-          from: foundIndex,
-          to: foundIndex + term.length,
-        });
-        startIndex = foundIndex + Math.max(1, term.length);
-      }
-    }
-
-    return mergeMatchRanges(rawRanges);
+    return calculateMatchRanges(text, terms);
   }
 }
 

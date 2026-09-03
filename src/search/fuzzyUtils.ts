@@ -46,3 +46,33 @@ export function mergeMatchRanges(ranges: MatchRange[]): MatchRange[] {
 
   return merged;
 }
+
+/** Finds and merges every literal term match in display text. */
+export function calculateMatchRanges(
+  text: string,
+  terms: readonly string[]
+): MatchRange[] {
+  if (!text || terms.length === 0) return [];
+
+  const lowerText = text.toLocaleLowerCase();
+  const rawRanges: MatchRange[] = [];
+
+  for (const term of terms) {
+    const normalizedTerm = term.normalize("NFC").toLocaleLowerCase();
+    if (!normalizedTerm) continue;
+
+    let startIndex = 0;
+    while (startIndex < lowerText.length) {
+      const foundIndex = lowerText.indexOf(normalizedTerm, startIndex);
+      if (foundIndex === -1) break;
+      rawRanges.push({
+        from: foundIndex,
+        to: foundIndex + normalizedTerm.length,
+      });
+      startIndex = foundIndex + Math.max(1, normalizedTerm.length);
+    }
+  }
+
+  return mergeMatchRanges(rawRanges);
+}
+
