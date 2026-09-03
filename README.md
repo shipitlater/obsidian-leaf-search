@@ -6,7 +6,7 @@ LeafSearch is a lightweight navigator for Obsidian. Quickly find and jump to fil
 
 ## Features
 
-You can switch between unified search and folder search with the `Tab` key inside the search modal, and choose the default mode in the settings.
+On desktop, switch between unified search and folder search with the `Tab` key inside the search modal; on mobile, use the `Files`/`Folders` segmented control. You can choose the default mode in the settings.
 
 - **Unified search**: Searches Markdown notes by filename, frontmatter `title` and `aliases`, headings, path, and body content. Matching frontmatter values appear in the result context. With an empty query, the modal shows recently opened files.
 - **Folder search**: Searches vault folders and, once selected, expands the chosen folder in the File Explorer, scrolls it to the center of the view, and selects it.

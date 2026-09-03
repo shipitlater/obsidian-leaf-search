@@ -1,5 +1,14 @@
 import { type App, Modal } from "obsidian";
+import * as Obsidian from "obsidian";
 import { t } from "../i18n/i18n";
+
+// Access Platform safely even when the obsidian mock does not provide it.
+let Platform: { isMobile?: boolean; isPhone?: boolean } | undefined;
+try {
+  Platform = (Obsidian as unknown as { Platform?: { isMobile?: boolean; isPhone?: boolean } }).Platform;
+} catch {
+  Platform = undefined;
+}
 import type { ExplorerRevealAdapter } from "../navigation/ExplorerRevealAdapter";
 import type { NavigationService } from "../navigation/NavigationService";
 import {
@@ -11,6 +20,8 @@ import type { LeafSearchSettings } from "../settings/settingsTypes";
 import { isMacPlatform } from "../utils/platform";
 import type { ResultSection, SearchModalState, SearchMode, SearchResult } from "./modalTypes";
 import { ResultRenderer } from "./ResultRenderer";
+
+type SwitchableSearchMode = Exclude<SearchMode, "tabs">;
 
 /** Owns search input, result state, keyboard control, and result execution. */
 export class SearchModal extends Modal {
@@ -24,6 +35,9 @@ export class SearchModal extends Modal {
   private statusEl: HTMLElement | null = null;
   private resultsEl: HTMLElement | null = null;
   private footerEl: HTMLElement | null = null;
+  private modeSwitchEl: HTMLElement | null = null;
+  private mobileCloseButtonEl: HTMLButtonElement | null = null;
+  private modeButtonEls: Partial<Record<SwitchableSearchMode, HTMLButtonElement>> = {};
   private resultRenderer: ResultRenderer;
 
   private isExecuting = false;
@@ -100,6 +114,56 @@ export class SearchModal extends Modal {
       this.state.query = "";
     }
 
+    if (Platform?.isMobile) {
+      this.mobileCloseButtonEl = headerEl.createEl("button", {
+        cls: "leaf-search-mobile-close",
+        attr: {
+          type: "button",
+          "aria-label": t("modal.footer.close"),
+        },
+      }) as HTMLButtonElement;
+      this.mobileCloseButtonEl.setText("×");
+      this.addDomEvent(this.mobileCloseButtonEl, "click", () => {
+        this.close();
+      });
+    }
+
+    if (Platform?.isMobile && this.state.mode !== "tabs") {
+      this.modeSwitchEl = rootEl.createDiv({
+        cls: "leaf-search-mode-switch",
+        attr: {
+          role: "group",
+          "aria-label": t("modal.modeSwitch.label"),
+        },
+      });
+      for (const mode of ["unified", "folder"] as const) {
+        const isActive = this.state.mode === mode;
+        const label = mode === "unified" ? t("modal.modeSwitch.files") : t("modal.modeSwitch.folders");
+        const buttonEl = this.modeSwitchEl.createEl("button", {
+          cls: "leaf-search-mode-button",
+          attr: {
+            type: "button",
+            "data-mode": mode,
+            "aria-pressed": String(isActive),
+          },
+        }) as HTMLButtonElement;
+        buttonEl.setText(label);
+        if (isActive) {
+          buttonEl.addClass("is-active");
+        }
+        this.modeButtonEls[mode] = buttonEl;
+        this.addDomEvent(buttonEl, "pointerdown", (event) => {
+          (event as PointerEvent).preventDefault();
+        });
+        this.addDomEvent(buttonEl, "click", () => {
+          if (this.state.isComposing) {
+            return;
+          }
+          this.setSearchMode(mode);
+        });
+      }
+    }
+
     this.statusEl = rootEl.createDiv({
       cls: "leaf-search-status",
       attr: { "aria-live": "polite" },
@@ -113,8 +177,12 @@ export class SearchModal extends Modal {
       },
     });
 
-    this.footerEl = rootEl.createDiv({ cls: "leaf-search-footer" });
-    this.renderFooter();
+    if (!Platform?.isPhone) {
+      this.footerEl = rootEl.createDiv({ cls: "leaf-search-footer" });
+      this.renderFooter();
+    } else {
+      this.footerEl = null;
+    }
 
     this.registerInputEvents();
     this.registerKeyboardEvents();
@@ -233,6 +301,9 @@ export class SearchModal extends Modal {
     this.statusEl = null;
     this.resultsEl = null;
     this.footerEl = null;
+    this.modeSwitchEl = null;
+    this.mobileCloseButtonEl = null;
+    this.modeButtonEls = {};
     this.isExecuting = false;
     this.notifyCloseOwner();
   }
@@ -421,8 +492,28 @@ export class SearchModal extends Modal {
     }, 50);
   }
 
-  private toggleSearchMode(): void {
+  private updateModeSwitchState(): void {
+    for (const mode of ["unified", "folder"] as const) {
+      const buttonEl = this.modeButtonEls[mode];
+      if (!buttonEl) {
+        continue;
+      }
+      const isActive = this.state.mode === mode;
+      buttonEl.setAttribute("aria-pressed", String(isActive));
+      buttonEl.removeClass("is-active");
+      if (isActive) {
+        buttonEl.addClass("is-active");
+      }
+    }
+  }
+
+  private setSearchMode(mode: SwitchableSearchMode): void {
     if (this.state.mode === "tabs" || !this.inputEl) {
+      return;
+    }
+
+    if (this.state.mode === mode) {
+      this.inputEl.focus();
       return;
     }
 
@@ -430,15 +521,26 @@ export class SearchModal extends Modal {
       clearTimeout(this.debounceTimer);
       this.debounceTimer = null;
     }
+
     this.historyIndex = -1;
     this.tempQuery = "";
     this.lastSearchedQuery = null;
     this.state.query = this.inputEl.value;
-    this.state.mode = this.state.mode === "unified" ? "folder" : "unified";
+    this.state.mode = mode;
     this.updatePlaceholder();
+    this.updateModeSwitchState();
     this.renderFooter();
     this.performSearch();
+    this.inputEl.focus();
+  }
 
+  private toggleSearchMode(): void {
+    if (this.state.mode === "tabs") {
+      return;
+    }
+
+    const nextMode: SwitchableSearchMode = this.state.mode === "unified" ? "folder" : "unified";
+    this.setSearchMode(nextMode);
     this.selectInputTextIfNonEmpty();
   }
 
@@ -766,9 +868,13 @@ export class SearchModal extends Modal {
       if (this.state.mode === "tabs") {
         this.statusEl.setText(t("modal.status.idleTabs"));
       } else if (this.state.mode === "unified") {
-        this.statusEl.setText(t("modal.status.idleUnified"));
+        this.statusEl.setText(
+          Platform?.isMobile ? t("modal.status.idleUnifiedMobile") : t("modal.status.idleUnified")
+        );
       } else {
-        this.statusEl.setText(t("modal.status.idleFolders"));
+        this.statusEl.setText(
+          Platform?.isMobile ? t("modal.status.idleFoldersMobile") : t("modal.status.idleFolders")
+        );
       }
       this.statusEl.style.display = "block";
     } else {

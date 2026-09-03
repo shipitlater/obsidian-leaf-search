@@ -41,6 +41,11 @@ export interface TranslationSchema {
       folder: string;
       tabs: string;
     };
+    modeSwitch: {
+      label: string;
+      files: string;
+      folders: string;
+    };
     status: {
       failed: string;
       indexing: string;
@@ -50,6 +55,8 @@ export interface TranslationSchema {
       idleTabs: string;
       idleUnified: string;
       idleFolders: string;
+      idleUnifiedMobile: string;
+      idleFoldersMobile: string;
     };
     footer: {
       open: string;

@@ -134,12 +134,25 @@ export function createFrontmatterApiTestDouble() {
   };
 }
 
+export const desktopPlatformDefaults = {
+  isDesktop: true,
+  isMobile: false,
+  isDesktopApp: true,
+  isMobileApp: false,
+  isIosApp: false,
+  isAndroidApp: false,
+  isPhone: false,
+  isTablet: false,
+  isMacOS: false,
+} as const;
+
 /**
  * Returns the shared test double for the obsidian module.
  */
 export function createObsidianModule() {
   return {
     Modal: MockModal,
+    Platform: { ...desktopPlatformDefaults },
     setIcon: vi.fn(),
     Notice: vi.fn(),
     ...createFrontmatterApiTestDouble(),

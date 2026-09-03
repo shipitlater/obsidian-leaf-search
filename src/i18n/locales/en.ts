@@ -40,6 +40,11 @@ export const en: TranslationSchema = {
       folder: "Search folders...",
       tabs: "Search open tabs...",
     },
+    modeSwitch: {
+      label: "Search mode",
+      files: "Files",
+      folders: "Folders",
+    },
     status: {
       failed: "Failed to build index. Please reload the plugin.",
       indexing: "Indexing documents...",
@@ -49,6 +54,8 @@ export const en: TranslationSchema = {
       idleTabs: "Open tab switching mode.",
       idleUnified: "File and open tab search mode. (Press Tab to search folders)",
       idleFolders: "Folder search mode. (Press Tab to search files)",
+      idleUnifiedMobile: "File and open tab search mode.",
+      idleFoldersMobile: "Folder search mode.",
     },
     footer: {
       open: "Open",

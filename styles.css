@@ -89,6 +89,64 @@
   border: 0;
 }
 
+/* Mobile mode switch - segmented control */
+.leaf-search-mode-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--size-4-1);
+  padding: var(--size-4-1) var(--size-4-2);
+  flex-shrink: 0;
+  background-color: var(--background-secondary);
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.leaf-search-mode-button {
+  min-height: 40px;
+  padding: 0 var(--size-4-3);
+  border-radius: var(--radius-s);
+  border: 1px solid var(--background-modifier-border);
+  background-color: var(--background-modifier-form-field);
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-medium);
+  cursor: pointer;
+}
+
+.leaf-search-mode-button:hover {
+  background-color: var(--background-modifier-hover);
+}
+
+.leaf-search-mode-button.is-active {
+  background-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+  border-color: var(--interactive-accent);
+}
+
+.leaf-search-mode-button:focus-visible,
+.leaf-search-mobile-close:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+}
+
+.leaf-search-mobile-close {
+  flex: 0 0 40px;
+  min-width: 40px;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 0;
+  color: var(--text-muted);
+  font-size: 20px;
+  cursor: pointer;
+  padding: 0;
+}
+
+.leaf-search-mobile-close:hover {
+  color: var(--text-normal);
+}
+
 /* Status message */
 .leaf-search-status {
   flex-shrink: 0;
