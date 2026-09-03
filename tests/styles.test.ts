@@ -51,23 +51,22 @@ describe("LeafSearch 반응형 결과 레이아웃", () => {
   });
 
   it("모달은 상단에 고정되고 입력 위치가 결과 수와 관계없이 유지된다", () => {
-    // prompt 모달은 화면 중앙이 아닌 상단 80px에 고정되어야 함
+    // The prompt modal must be fixed 80px from the top instead of centered.
     expect(css).toMatch(/\.modal\.leaf-search-modal\.prompt[^{]*\{[^}]*position:\s*absolute/);
     expect(css).toMatch(/top:\s*80px/);
-    // 컨테이너는 flex-start로 상단 정렬되어야 함
     expect(css).toContain(".modal-container:has(.leaf-search-modal.prompt)");
-    // prompt의 max-height(70vh)를 위임해 고정 높이를 유지
+    // Delegate to prompt max-height (70vh) to keep fixed height bounds.
     expect(css).toMatch(/max-height:\s*70vh|var\(--prompt-max-height/);
-    // leaf-search가 아닌 prompt 모달에 적용되어야 함
+    // Must be applied to the prompt modal itself, not the inner .leaf-search container.
     const promptModalRule = rule(".modal.leaf-search-modal.prompt");
     expect(promptModalRule).toMatch(/max-height/);
     expect(promptModalRule).toMatch(/position:\s*absolute/);
   });
 
   it("prompt와 leaf-search 사이의 modal-content가 flex 축소 체인을 잇는다", () => {
-    // modalEl(prompt flex)과 .leaf-search 사이에 .modal-content가 있어 직접 자식이 아니다.
-    // 이 다리가 display:flex/column, flex:1, min-height:0, overflow:hidden이 아니면
-    // 결과가 많아질 때 .leaf-search가 모달 max-height를 초과해 footer가 잘린다.
+    // .modal-content sits between modalEl (prompt flex) and .leaf-search, so it is not a direct child.
+    // Unless this bridge uses display:flex/column, flex:1, min-height:0, overflow:hidden,
+    // .leaf-search will exceed modal max-height and clip the footer when results grow.
     expect(css).toContain(".modal.leaf-search-modal.prompt .modal-content");
     const contentRule = rule(".modal.leaf-search-modal.prompt .modal-content");
     expect(contentRule).toMatch(/display:\s*flex/);
@@ -79,8 +78,8 @@ describe("LeafSearch 반응형 결과 레이아웃", () => {
   });
 
   it("leaf-search는 부모 flex 높이에 맡기고 height 100% 고정을 사용하지 않는다", () => {
-    // height:100%는 높이가 auto인 .modal-content 기준에서 순환 참조가 되어
-    // 결과가 많을 때 모달을 초과 성장시키고 footer를 밀어낸다. flex:1로 채운다.
+    // height:100% creates a circular reference against auto-height .modal-content,
+    // overgrowing the modal and pushing out the footer when results increase. Fill with flex:1 instead.
     const leafSearch = rule(".leaf-search");
     expect(leafSearch).toMatch(/flex:\s*1/);
     expect(leafSearch).toMatch(/min-height:\s*0/);
@@ -94,15 +93,15 @@ describe("LeafSearch 반응형 결과 레이아웃", () => {
   });
 
   it("스마트폰 높이는 키보드 표시 시 dvh로 남은 높이를 추적한다", () => {
-    // 100vh는 키보드 표시로 줄지 않는 WebView가 있어 결과가 키보드 뒤에 가린다.
-    // vh 뒤에 dvh 선언을 배치해 지원하는 환경에서 남은 높이를 추적한다.
+    // Some WebViews do not shrink 100vh when the keyboard is visible, hiding results behind the keyboard.
+    // Place a dvh declaration after vh to track remaining viewport height in supported environments.
     expect(css).toMatch(/100dvh/);
   });
 
   it("휴대전화 규칙은 태블릿 규칙보다 우선한다", () => {
-    // body.is-mobile 태블릿 규칙(0,4,1)이 .is-phone 휴대전화 규칙(0,4,0)을 이겨
-    // 아이폰에 태블릿 max-height·모서리·너비가 적용됐다. 휴대전화 셀렉터에 body를
-    // 붙여 동점으로 만든 뒤 파일 순서(휴대전화 블록이 뒤)로 이기게 한다.
+    // The body.is-mobile tablet rule (0,4,1) took precedence over the .is-phone rule (0,4,0),
+    // applying tablet max-height, radius, and width on phones. Prepend body to phone selectors
+    // to tie specificity and allow stylesheet ordering to win.
     expect(css).toContain("body.is-phone .modal.leaf-search-modal.prompt");
   });
 });

@@ -98,7 +98,6 @@ describe("SearchModal 모바일 모드 전환", () => {
     expect(folderBtn.setAttribute).toHaveBeenCalledWith("aria-pressed", "false");
     expect(closeBtn.setAttribute).toHaveBeenCalledWith("aria-label", "닫기");
     expect(unifiedBtn.getAttribute("data-mode") ?? unifiedBtn.setAttribute).toBeDefined();
-    // active class
     expect(unifiedBtn.addClass).toHaveBeenCalledWith("is-active");
     modal.onClose();
   });
@@ -134,7 +133,6 @@ describe("SearchModal 모바일 모드 전환", () => {
     expect(mockSearchCoordinator.searchFolders).toHaveBeenCalledWith("my query", expect.anything());
     expect(inputEl.focus).toHaveBeenCalled();
     expect(inputEl.select).not.toHaveBeenCalled();
-    // aria and class swapped
     expect(folderBtn.setAttribute).toHaveBeenCalledWith("aria-pressed", "true");
     modal.onClose();
   });
@@ -192,12 +190,10 @@ describe("SearchModal 모바일 모드 전환", () => {
     const modal = new SearchModal(mockApp, "unified", mockSearchCoordinator, mockRevealAdapter, mockNavigationService);
     modal.onOpen();
     const inputEl = getInputEl(modal);
-    // trigger debounce
     inputEl.value = "debounced";
     const inputHandler = inputEl.addEventListener.mock.calls.find((c: any) => c[0] === "input")?.[1];
     inputHandler({} as Event);
     expect((modal as any).debounceTimer).not.toBeNull();
-    // now click folder should cancel timer
     inputEl.value = "latest";
     vi.mocked(mockSearchCoordinator.searchFolders).mockClear();
     const folderBtn = (modal as any).modeButtonEls["folder"] as any;
@@ -216,7 +212,6 @@ describe("SearchModal 모바일 모드 전환", () => {
     const modal = new SearchModal(mockApp, "unified", mockSearchCoordinator, mockRevealAdapter, mockNavigationService);
     modal.onOpen();
     const statusEl = (modal as any).statusEl;
-    // idleUnifiedMobile should be set
     const texts = statusEl.setText.mock.calls.map((c: any) => c[0]);
     expect(texts.some((t: string) => t.includes("파일 및 열린 탭 검색 모드입니다.") && !t.includes("Tab"))).toBe(true);
     modal.onClose();

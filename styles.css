@@ -6,7 +6,7 @@
   transition: background-color 0.3s ease;
 }
 
-/* Modal styling - prompt에 위임, 상단 고정 */
+/* Modal styling - delegate to prompt, fixed to top */
 .modal-container:has(.leaf-search-modal.prompt) {
   display: flex;
   align-items: flex-start;
