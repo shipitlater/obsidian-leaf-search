@@ -1,24 +1,16 @@
 import { type App, Modal } from "obsidian";
-import * as Obsidian from "obsidian";
 import { t } from "../i18n/i18n";
-
-// Access Platform safely even when the obsidian mock does not provide it.
-let Platform: { isMobile?: boolean; isPhone?: boolean } | undefined;
-try {
-  Platform = (Obsidian as unknown as { Platform?: { isMobile?: boolean; isPhone?: boolean } }).Platform;
-} catch {
-  Platform = undefined;
-}
 import type { ExplorerRevealAdapter } from "../navigation/ExplorerRevealAdapter";
 import type { NavigationService } from "../navigation/NavigationService";
-import {
-  reportNavigationFailure,
-  reportRevealFailure,
-} from "../navigation/revealFailure";
 import type { SearchCoordinator } from "../search/SearchCoordinator";
 import type { LeafSearchSettings } from "../settings/settingsTypes";
-import { isMacPlatform } from "../utils/platform";
+import { normalizeQuery } from "../utils/fileUtils";
+import { isMobile, isPhone } from "../utils/platform";
+import { ModalActionExecutor } from "./ModalActionExecutor";
+import { renderModalFooter } from "./modalFooterRenderer";
+import { renderModalStatus } from "./modalStatusRenderer";
 import type { ResultSection, SearchModalState, SearchMode, SearchResult } from "./modalTypes";
+import { QueryHistoryManager } from "./QueryHistoryManager";
 import { ResultRenderer } from "./ResultRenderer";
 
 type SwitchableSearchMode = Exclude<SearchMode, "tabs">;
@@ -27,8 +19,7 @@ type SwitchableSearchMode = Exclude<SearchMode, "tabs">;
 export class SearchModal extends Modal {
   private static queryHistory: string[] = [];
   private static lastQuery = "";
-  private historyIndex = -1;
-  private tempQuery = "";
+  private historyManager = new QueryHistoryManager();
 
   private state: SearchModalState;
   private inputEl: HTMLInputElement | null = null;
@@ -39,6 +30,7 @@ export class SearchModal extends Modal {
   private mobileCloseButtonEl: HTMLButtonElement | null = null;
   private modeButtonEls: Partial<Record<SwitchableSearchMode, HTMLButtonElement>> = {};
   private resultRenderer: ResultRenderer;
+  private actionExecutor: ModalActionExecutor;
 
   private isExecuting = false;
   private isOpen = false;
@@ -47,6 +39,14 @@ export class SearchModal extends Modal {
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
   private domEventDisposers: Array<() => void> = [];
   private unsubscribeIndexState: (() => void) | null = null;
+
+  get historyIndex(): number {
+    return this.historyManager.currentIndex;
+  }
+
+  set historyIndex(val: number) {
+    this.historyManager.currentIndex = val;
+  }
 
   constructor(
     app: App,
@@ -58,24 +58,29 @@ export class SearchModal extends Modal {
     private settings?: LeafSearchSettings
   ) {
     super(app);
-    this.resultRenderer = new ResultRenderer();
+
     this.state = {
       mode: initialMode,
       query: "",
       sections: [],
       flatSelectableItems: [],
       selectedIndex: -1,
-      status: "idle",
       isComposing: false,
+      status: "idle",
     };
+
+    this.resultRenderer = new ResultRenderer();
+    this.actionExecutor = new ModalActionExecutor(
+      this.navigationService,
+      this.explorerRevealAdapter,
+      this.settings
+    );
   }
 
-  /** Creates the modal UI, restores the last query, and starts the first search. */
   onOpen(): void {
     this.isOpen = true;
     this.isClosing = false;
     this.historyIndex = -1;
-    this.tempQuery = "";
     this.lastSearchedQuery = null;
     const { contentEl, modalEl } = this;
     modalEl.addClass("leaf-search-modal");
@@ -114,7 +119,7 @@ export class SearchModal extends Modal {
       this.state.query = "";
     }
 
-    if (Platform?.isMobile) {
+    if (isMobile()) {
       this.mobileCloseButtonEl = headerEl.createEl("button", {
         cls: "leaf-search-mobile-close",
         attr: {
@@ -128,7 +133,7 @@ export class SearchModal extends Modal {
       });
     }
 
-    if (Platform?.isMobile && this.state.mode !== "tabs") {
+    if (isMobile() && this.state.mode !== "tabs") {
       this.modeSwitchEl = rootEl.createDiv({
         cls: "leaf-search-mode-switch",
         attr: {
@@ -177,7 +182,7 @@ export class SearchModal extends Modal {
       },
     });
 
-    if (!Platform?.isPhone) {
+    if (!isPhone()) {
       this.footerEl = rootEl.createDiv({ cls: "leaf-search-footer" });
       this.renderFooter();
     } else {
@@ -201,7 +206,6 @@ export class SearchModal extends Modal {
     this.performSearch();
   }
 
-  /** Ends IME composition safely, records query history, and delegates closing. */
   override close(): void {
     if (this.isClosing) {
       return;
@@ -213,17 +217,10 @@ export class SearchModal extends Modal {
     // Capture the raw input before detaching it, including any composing text.
     if (this.inputEl) {
       SearchModal.lastQuery = this.inputEl.value;
-      const currentQuery = SearchModal.lastQuery.trim();
-      if (currentQuery.length > 0) {
-        const history = SearchModal.queryHistory;
-        const last = history[history.length - 1];
-        if (last !== currentQuery) {
-          history.push(currentQuery);
-          if (history.length > 50) {
-            history.shift();
-          }
-        }
-      }
+      this.historyManager.saveQuery(
+        SearchModal.lastQuery,
+        SearchModal.queryHistory
+      );
     }
 
     const ownerWindow =
@@ -270,7 +267,6 @@ export class SearchModal extends Modal {
     fallbackTimer = setTimeout(completeClose, 50);
   }
 
-  /** Clears modal-owned listeners, timers, state, and DOM references. */
   onClose(): void {
     this.isOpen = false;
     this.isClosing = false;
@@ -286,8 +282,7 @@ export class SearchModal extends Modal {
     this.state.selectedIndex = -1;
     this.state.query = "";
     this.state.isComposing = false;
-    this.historyIndex = -1;
-    this.tempQuery = "";
+    this.historyManager.reset();
     this.lastSearchedQuery = null;
     for (const dispose of this.domEventDisposers) {
       dispose();
@@ -309,25 +304,24 @@ export class SearchModal extends Modal {
   }
 
   private notifyCloseOwner(): void {
-    const onClose = this.onCloseCallback;
-    this.onCloseCallback = undefined;
-    onClose?.();
+    if (this.onCloseCallback) {
+      const callback = this.onCloseCallback;
+      this.onCloseCallback = undefined;
+      callback();
+    }
   }
 
   private registerInputEvents(): void {
     if (!this.inputEl) {
       return;
     }
-
     this.addDomEvent(this.inputEl, "compositionstart", () => {
       this.state.isComposing = true;
     });
-
     this.addDomEvent(this.inputEl, "compositionend", () => {
       this.state.isComposing = false;
       this.debounceSearch();
     });
-
     this.addDomEvent(this.inputEl, "input", () => {
       this.debounceSearch();
     });
@@ -349,10 +343,11 @@ export class SearchModal extends Modal {
 
       const isComposing = Boolean(e.isComposing || this.state.isComposing);
 
+      // Suppress every selection and execution shortcut while composing Korean.
       if (isComposing) {
         if (e.key === "Tab") {
           e.preventDefault();
-          e.stopPropagation();
+          e.stopPropagation?.();
           return;
         }
 
@@ -426,59 +421,50 @@ export class SearchModal extends Modal {
         }
       }
     });
+
+    if (this.mobileCloseButtonEl) {
+      this.addDomEvent(this.mobileCloseButtonEl, "click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        this.close();
+      });
+    }
   }
 
-  private addDomEvent(
+  private addDomEvent<K extends keyof HTMLElementEventMap>(
     target: HTMLElement,
-    type: string,
-    listener: EventListener,
-    options?: boolean | AddEventListenerOptions
+    type: K,
+    listener: (ev: HTMLElementEventMap[K]) => void
   ): void {
-    target.addEventListener(type, listener, options);
+    target.addEventListener(type, listener);
     this.domEventDisposers.push(() => {
-      target.removeEventListener?.(type, listener, options);
+      target.removeEventListener(type, listener);
     });
   }
 
   /** Moves through query history as a ring that also contains the current draft. */
   private navigateHistory(direction: number): void {
-    const history = SearchModal.queryHistory;
-    if (history.length === 0 || !this.inputEl) return;
-
-    // Position zero represents the draft; later positions run newest to oldest.
-    const ringSize = history.length + 1;
-    let pos = this.historyIndex + 1;
-    if (pos === 0) {
-      // Preserve the draft only when history navigation begins.
-      this.tempQuery = this.inputEl.value;
+    if (!this.inputEl) return;
+    const result = this.historyManager.navigate(
+      direction,
+      this.inputEl.value,
+      SearchModal.queryHistory
+    );
+    if (result) {
+      this.inputEl.value = result.query;
+      this.inputEl.setSelectionRange?.(
+        this.inputEl.value.length,
+        this.inputEl.value.length
+      );
+      this.state.query = result.query;
+      this.performSearch();
     }
-
-    const currentValue = this.inputEl.value;
-    for (let step = 0; step < ringSize; step++) {
-      // Modular movement keeps both directions symmetric around the same ring.
-      pos = (((pos - direction) % ringSize) + ringSize) % ringSize;
-      const candidate =
-        pos === 0 ? this.tempQuery : history[history.length - pos]!;
-      if (candidate !== currentValue) {
-        this.historyIndex = pos - 1;
-        this.inputEl.value = candidate;
-        this.inputEl.setSelectionRange?.(
-          this.inputEl.value.length,
-          this.inputEl.value.length
-        );
-        this.state.query = candidate;
-        this.performSearch();
-        return;
-      }
-    }
-    // Keep the current value when every position contains the same text.
   }
 
   private debounceSearch(): void {
     if (!this.inputEl) {
       return;
     }
-
     if (this.debounceTimer) {
       clearTimeout(this.debounceTimer);
     }
@@ -487,7 +473,7 @@ export class SearchModal extends Modal {
         return;
       }
       this.state.query = this.inputEl.value;
-      this.historyIndex = -1;
+      this.historyManager.currentIndex = -1;
       this.performSearch();
     }, 50);
   }
@@ -522,8 +508,7 @@ export class SearchModal extends Modal {
       this.debounceTimer = null;
     }
 
-    this.historyIndex = -1;
-    this.tempQuery = "";
+    this.historyManager.reset();
     this.lastSearchedQuery = null;
     this.state.query = this.inputEl.value;
     this.state.mode = mode;
@@ -546,45 +531,7 @@ export class SearchModal extends Modal {
 
   private renderFooter(): void {
     if (!this.footerEl) return;
-    this.footerEl.empty();
-
-    const isMac = isMacPlatform();
-    const modKey = isMac ? "⌘" : "Ctrl";
-    const altKey = isMac ? "⌥" : "Alt";
-
-    const shortcuts: Array<{ key: string; desc: string }> = [
-      { key: "↵", desc: t("modal.footer.open") },
-      { key: `${modKey} 1-0`, desc: t("modal.footer.quickOpen") },
-    ];
-
-    if (this.state.mode === "folder") {
-      shortcuts.push(
-        { key: "Tab", desc: t("modal.footer.switchMode") },
-        { key: `${altKey} ↑↓`, desc: t("modal.footer.history") },
-        { key: "esc", desc: t("modal.footer.close") }
-      );
-    } else {
-      if (this.state.mode !== "tabs") {
-        shortcuts.push({ key: "Tab", desc: t("modal.footer.switchMode") });
-      }
-
-      shortcuts.push(
-        { key: `${modKey} ↵`, desc: t("modal.footer.newTab") },
-        { key: "⇧ ↵", desc: t("modal.footer.reveal") },
-        { key: `${altKey} ↑↓`, desc: t("modal.footer.history") },
-        { key: "esc", desc: t("modal.footer.close") }
-      );
-    }
-
-    for (const item of shortcuts) {
-      const itemEl = this.footerEl.createSpan({
-        cls: "leaf-search-footer-item",
-      });
-      const kbdEl = itemEl.createSpan({ cls: "leaf-search-footer-key" });
-      kbdEl.setText(item.key);
-      const descEl = itemEl.createSpan({ cls: "leaf-search-footer-desc" });
-      descEl.setText(item.desc);
-    }
+    renderModalFooter(this.footerEl, this.state.mode);
   }
 
   private updatePlaceholder(): void {
@@ -648,7 +595,7 @@ export class SearchModal extends Modal {
         prevSelectedIndex
       );
       if (section.items.length === 0) {
-        this.state.status = this.state.query.trim().length > 0 ? "empty" : "idle";
+        this.state.status = normalizeQuery(this.state.query).length > 0 ? "empty" : "idle";
       } else {
         this.state.status = "ready";
       }
@@ -672,7 +619,7 @@ export class SearchModal extends Modal {
       } else if (response.indexState === "building") {
         this.state.status = "indexing";
       } else if (this.state.flatSelectableItems.length === 0) {
-        this.state.status = this.state.query.trim().length > 0 ? "empty" : "idle";
+        this.state.status = normalizeQuery(this.state.query).length > 0 ? "empty" : "idle";
       } else {
         this.state.status = "ready";
       }
@@ -721,73 +668,9 @@ export class SearchModal extends Modal {
         }
       });
 
-      const isShift = options?.isShift === true;
-      const isNewTab = options?.isNewTab === true;
-
-      if (selectedItem.kind === "folder") {
-        const result = await this.explorerRevealAdapter.revealFolder(
-          selectedItem.folder
-        );
-        if (result.cancelled) {
-          return;
-        }
-        if (!result.revealed) {
-          reportRevealFailure(
-            result,
-            t("notices.folderNotFound", { folder: selectedItem.title })
-          );
-        }
-        return;
-      }
-
-      if (isShift) {
-        // Shift+Enter reveals the file and keeps focus in File Explorer.
-        const result = await this.explorerRevealAdapter.revealFile(
-          selectedItem.file,
-          { focusTarget: true }
-        );
-        if (result.cancelled) {
-          return;
-        }
-        if (!result.revealed) {
-          reportRevealFailure(
-            result,
-            t("notices.fileNotFound", { file: selectedItem.title })
-          );
-        }
-        return;
-      }
-
-      if (isNewTab) {
-        // Cmd/Ctrl+Enter always opens a new tab, even for an existing open file.
-        await this.navigationService.openNote(selectedItem.file, "tab");
-      } else if (selectedItem.kind === "open-tab") {
-        await this.navigationService.activateOpenTab(selectedItem);
-      } else if (selectedItem.kind === "note") {
-        await this.navigationService.openNote(selectedItem.file);
-      }
-
-      // Optional reveal runs in the background so editor focus stays unchanged.
-      if (this.settings?.revealInExplorerOnOpen) {
-        void this.explorerRevealAdapter
-          .revealFile(selectedItem.file, { focusTarget: false })
-          .then((result) => {
-            if (result.cancelled) {
-              return;
-            }
-            if (!result.revealed) {
-              reportRevealFailure(
-                result,
-                t("notices.fileNotFound", { file: selectedItem.title })
-              );
-            }
-          })
-          .catch((error: unknown) => {
-            reportNavigationFailure(error);
-          });
-      }
-    } catch (error) {
-      reportNavigationFailure(error);
+      await this.actionExecutor.execute(selectedItem, options);
+    } finally {
+      this.isExecuting = false;
     }
   }
 
@@ -823,7 +706,7 @@ export class SearchModal extends Modal {
     this.resultsEl.removeClass("is-expanded", "is-compact");
     const isExpanded =
       this.state.mode === "unified" &&
-      this.state.query.normalize("NFC").trim().length > 0;
+      normalizeQuery(this.state.query).length > 0;
     this.resultsEl.addClass(isExpanded ? "is-expanded" : "is-compact");
 
     this.resultRenderer.renderSections(
@@ -846,40 +729,7 @@ export class SearchModal extends Modal {
     if (!this.statusEl) {
       return;
     }
-
-    this.statusEl.empty();
-
-    if (this.state.status === "failed") {
-      this.statusEl.setText(t("modal.status.failed"));
-      this.statusEl.style.display = "block";
-    } else if (this.state.status === "indexing") {
-      this.statusEl.setText(t("modal.status.indexing"));
-      this.statusEl.style.display = "block";
-    } else if (this.state.status === "empty") {
-      if (this.state.mode === "tabs") {
-        this.statusEl.setText(t("modal.status.emptyTabs"));
-      } else if (this.state.mode === "unified") {
-        this.statusEl.setText(t("modal.status.emptyUnified"));
-      } else {
-        this.statusEl.setText(t("modal.status.emptyFolders"));
-      }
-      this.statusEl.style.display = "block";
-    } else if (this.state.status === "idle") {
-      if (this.state.mode === "tabs") {
-        this.statusEl.setText(t("modal.status.idleTabs"));
-      } else if (this.state.mode === "unified") {
-        this.statusEl.setText(
-          Platform?.isMobile ? t("modal.status.idleUnifiedMobile") : t("modal.status.idleUnified")
-        );
-      } else {
-        this.statusEl.setText(
-          Platform?.isMobile ? t("modal.status.idleFoldersMobile") : t("modal.status.idleFolders")
-        );
-      }
-      this.statusEl.style.display = "block";
-    } else {
-      this.statusEl.style.display = "none";
-    }
+    renderModalStatus(this.statusEl, this.state.status, this.state.mode);
   }
 
   private updateSelectionOnly(shouldScroll = true): void {
@@ -908,6 +758,16 @@ export class SearchModal extends Modal {
   private selectInputTextIfNonEmpty(): void {
     if (this.inputEl && this.inputEl.value.length > 0) {
       this.inputEl.select?.();
+    }
+  }
+
+  private executeQuickOpenIndex(targetIndex: number, isShift = false): void {
+    if (
+      targetIndex >= 0 &&
+      targetIndex < this.state.flatSelectableItems.length
+    ) {
+      this.state.selectedIndex = targetIndex;
+      void this.executeSelectedItem({ isShift });
     }
   }
 }

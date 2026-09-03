@@ -14,7 +14,7 @@ export interface ResultSection<T = SearchResult> {
   isRecent?: boolean;
 }
 
-type ModalStatus = "idle" | "indexing" | "ready" | "empty" | "failed";
+export type ModalStatus = "idle" | "indexing" | "ready" | "empty" | "failed";
 
 export interface SearchModalState {
   mode: SearchMode;
