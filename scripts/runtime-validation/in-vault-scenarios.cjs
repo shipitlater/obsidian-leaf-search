@@ -30,6 +30,9 @@ const scenarios = {
 
     return {
       vaultName: window.app?.vault?.getName ? window.app.vault.getName() : 'unknown',
+      obsidianVersion:
+        window.app?.version ||
+        (typeof process !== 'undefined' ? process.versions?.electron : 'unknown'),
       markdownFiles: fileCount,
       indexStatus: state,
       indexedNotesCount: noteCount,
@@ -197,7 +200,80 @@ const scenarios = {
     const explorerLeaf = app.workspace.getLeavesOfType('file-explorer')[0];
     results.fileExplorerExists = !!explorerLeaf;
 
+    const testFile = app.vault.getMarkdownFiles()[0];
+    if (testFile && plugin.explorerRevealAdapter) {
+      const fileRevealRes = await plugin.explorerRevealAdapter.revealFile(testFile);
+      results.fileRevealSuccess = fileRevealRes?.revealed === true;
+    }
+
+    const testFolder = app.vault.getAllLoadedFiles().find((f) => f.children && f.path !== '/');
+    if (testFolder && plugin.explorerRevealAdapter) {
+      const folderRevealRes = await plugin.explorerRevealAdapter.revealFolder(testFolder);
+      results.folderRevealSuccess = folderRevealRes?.revealed === true;
+    }
+
     return results;
+  },
+
+  async verifyQueryHistory() {
+    const app = window.app;
+    const plugin = getPlugin();
+    const results = {};
+
+    app.commands.executeCommandById('leaf-search:open');
+    await sleep(150);
+    const inputEl = document.querySelector('.leaf-search-input');
+    if (inputEl) {
+      inputEl.value = 'MemTest-QueryHistory-99';
+      inputEl.dispatchEvent(new Event('input', { bubbles: true }));
+      await sleep(100);
+    }
+    if (plugin.activeModal) {
+      plugin.activeModal.close();
+    }
+    await sleep(250);
+
+    // Reopen modal and verify restored lastQuery
+    app.commands.executeCommandById('leaf-search:open');
+    await sleep(150);
+    const reopenedInput = document.querySelector('.leaf-search-input');
+    results.queryRestoredOnReopen = reopenedInput?.value === 'MemTest-QueryHistory-99';
+
+    if (plugin.activeModal) {
+      plugin.activeModal.close();
+    }
+    await sleep(200);
+
+    return results;
+  },
+
+  async verifyRecentFiles() {
+    const plugin = getPlugin();
+    const app = window.app;
+    const testFile = app.vault.getMarkdownFiles()[0];
+    if (testFile && app.workspace.getLeaf) {
+      await app.workspace.getLeaf().openFile(testFile);
+      await sleep(100);
+    }
+    const response = plugin.searchCoordinator.searchUnified('', app.workspace, app.vault);
+    return {
+      hasRecentSection: response.sections.some((s) => s.isRecent),
+      totalRecent: response.totalHits,
+      recentCountValid: response.totalHits >= 1,
+    };
+  },
+
+  async verifyFolderSearchPathHighlight() {
+    const plugin = getPlugin();
+    const app = window.app;
+    const folders = app.vault.getAllFolders();
+    const section = plugin.searchCoordinator.searchFolders('Projects Frontend', folders);
+    const frontendItem = section.items.find((item) => item.key.includes('Frontend'));
+    return {
+      folderFound: !!frontendItem,
+      hasPathMatchRanges:
+        Array.isArray(frontendItem?.pathMatchRanges) && frontendItem.pathMatchRanges.length > 0,
+    };
   },
 
   async verifyDisableDuringOperations() {
@@ -263,6 +339,7 @@ const scenarios = {
         if (inputEl) {
           inputEl.value = kw;
           inputEl.dispatchEvent(new Event('input', { bubbles: true }));
+          await sleep(80);
         }
         if (plugin.activeModal) {
           plugin.activeModal.close();
@@ -286,15 +363,23 @@ const scenarios = {
   async runStressRound(roundNum, searches = 500, modalCycles = 100, crudCycles = 100) {
     const plugin = getPlugin();
     const service = plugin.markdownIndexService;
+    const coordinator = plugin.searchCoordinator;
     const app = window.app;
     const vault = app.vault;
 
     const keywords = ['Title', 'Sample', 'Content', 'Details', 'Category', 'Section', 'MemTest', 'Reference'];
+    const allFolders = typeof vault.getAllFolders === 'function' ? vault.getAllFolders() : [];
 
     // 1. Search operations (500 iterations)
     for (let i = 0; i < searches; i++) {
       const kw = keywords[i % keywords.length] + ' ' + ((i * 13) % 5000);
       service.search(kw);
+      if (coordinator) {
+        coordinator.searchUnified(kw, app.workspace, vault);
+        if (i % 5 === 0 && allFolders.length > 0) {
+          coordinator.searchFolders(kw, allFolders);
+        }
+      }
     }
 
     // 2. Modal open/close cycles (100 iterations)
@@ -306,6 +391,7 @@ const scenarios = {
       if (inputEl) {
         inputEl.value = 'MemTest-' + String(m % 500).padStart(5, '0');
         inputEl.dispatchEvent(new Event('input', { bubbles: true }));
+        await sleep(80);
       }
       if (plugin.activeModal) {
         plugin.activeModal.close();
@@ -390,15 +476,18 @@ const scenarios = {
           id: file.path,
           path: file.path,
           title: file.basename,
+          frontmatterTitle: 'Frontmatter ' + file.basename,
+          aliases: 'alias-' + i + ' alt-' + i,
           headings: 'Heading ' + i,
           content: `Note Updated in cycle ${r} index ${i} with payload: ${Math.random()}`,
         };
         const newStored = {
           path: file.path,
           title: file.basename,
+          frontmatterTitle: 'Frontmatter ' + file.basename,
+          aliases: ['alias-' + i, 'alt-' + i],
           content: newIndexed.content,
           headings: ['Heading ' + i],
-          version: r + 1,
         };
         service.addOrUpdate(newIndexed, newStored);
       }
@@ -407,15 +496,20 @@ const scenarios = {
       }
     }
 
-    // Confirm that repeated updates leave the index searchable.
+    // Confirm that repeated updates leave the index searchable via content, aliases, and frontmatterTitle.
     const sampleSearch = service.search('Note Updated in cycle');
-    const accuracyConfirmed = sampleSearch.length > 0;
+    const aliasSearch = service.search('alias-0');
+    const frontmatterSearch = service.search('Frontmatter ' + files[0].basename);
+    const accuracyConfirmed =
+      sampleSearch.length > 0 && aliasSearch.length > 0 && frontmatterSearch.length > 0;
 
     return {
       hasAutoVacuum,
       processedDocuments: files.length,
       totalUpdates: files.length * repeatCount,
       accuracyConfirmed,
+      aliasSearchFound: aliasSearch.length > 0,
+      frontmatterSearchFound: frontmatterSearch.length > 0,
       storedNoteCount: service.documents ? service.documents.size : files.length,
       memory: process.memoryUsage(),
     };
@@ -439,8 +533,9 @@ const scenarios = {
 
 // Preserve task identity across repeated eval calls so redispatch stays idempotent.
 const runningTasks =
-  window.__leafSearchRuntimeValidationRunningTasks ??
-  (window.__leafSearchRuntimeValidationRunningTasks = new Set());
+  typeof window !== 'undefined'
+    ? (window.__leafSearchRuntimeValidationRunningTasks ??= new Set())
+    : new Set();
 
 module.exports = {
   ...scenarios,

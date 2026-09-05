@@ -2,10 +2,11 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { execFile } from 'child_process';
+import { chromium } from 'playwright';
 import { resolveActiveVaultPath, validateObsidianVaultPath } from './runtime-validation-utils.mjs';
 
 const PLUGIN_ID = 'leaf-search';
-const SCENARIOS_PATH = path.join(process.cwd(), 'scripts/runtime-validation/in-vault-scenarios.js');
+const SCENARIOS_PATH = path.join(process.cwd(), 'scripts/runtime-validation/in-vault-scenarios.cjs');
 const DEFAULT_CLI_CWD = os.tmpdir();
 const pendingObsidianProcesses = new Set();
 
@@ -153,4 +154,141 @@ export async function takeHeapSnapshot(runCommand, outputPath) {
   console.log(`[Bridge] Taking heap snapshot via file bridge to: ${outputPath}...`);
   const snapInfo = await dispatchScenario(runCommand, 'takeSnapshot', outputPath);
   return snapInfo;
+}
+
+/**
+ * Connects to Obsidian over Chrome DevTools Protocol using Playwright.
+ *
+ * @param {number} port
+ * @param {{
+ *   timeout?: number;
+ *   chromiumModule?: typeof chromium;
+ * }} [options]
+ * @returns {Promise<{
+ *   browser: import('playwright').Browser;
+ *   page: import('playwright').Page;
+ *   client: import('playwright').CDPSession;
+ *   dispatch: (methodName: string, ...args: unknown[]) => Promise<unknown>;
+ *   collectGarbage: () => Promise<void>;
+ *   takeSnapshot: (outputPath: string) => Promise<unknown>;
+ *   close: () => Promise<void>;
+ * }>}
+ */
+export async function connectCdpBridge(port, { timeout = 30000, chromiumModule = null } = {}) {
+  const launcher = chromiumModule || chromium;
+  const browser = await launcher.connectOverCDP(`http://127.0.0.1:${port}`);
+  const contexts = browser.contexts();
+  let page = contexts[0]?.pages()?.[0];
+  if (!page) {
+    page = await contexts[0]?.waitForEvent('page', { timeout });
+  }
+  if (!page) {
+    throw new Error('Obsidian 렌더러 페이지를 찾을 수 없습니다.');
+  }
+
+  // Ensure window.app is ready before dispatching scenarios
+  await page.waitForFunction(() => typeof window.app !== 'undefined', { timeout });
+
+  // Ensure LeafSearch plugin is loaded and enabled in isolated vault
+  await page.evaluate(async (pluginId) => {
+    try {
+      const plugins = window.app?.plugins;
+      if (plugins) {
+        if (typeof plugins.loadManifests === 'function') {
+          await plugins.loadManifests();
+        }
+        if (typeof plugins.setEnable === 'function') {
+          await plugins.setEnable(true);
+        }
+        if (typeof plugins.enablePluginAndSave === 'function' && !plugins.enabledPlugins?.has?.(pluginId)) {
+          await plugins.enablePluginAndSave(pluginId);
+        }
+      }
+    } catch {}
+  }, PLUGIN_ID);
+
+  // Pre-load scenarios script in the renderer
+  await page.evaluate(({ scenariosPath }) => {
+    try {
+      let loaded = null;
+      try {
+        loaded = require(scenariosPath);
+      } catch {}
+
+      if (!loaded || Object.keys(loaded).length === 0) {
+        const fs = require('fs');
+        const content = fs.readFileSync(scenariosPath, 'utf8');
+        const fn = new Function('require', 'module', 'exports', 'window', 'document', 'process', content);
+        const m = { exports: {} };
+        fn(require, m, m.exports, window, document, process);
+        loaded = m.exports;
+      }
+      window.__leafSearchScenarios = loaded || {};
+    } catch {}
+  }, { scenariosPath: SCENARIOS_PATH });
+
+  const client = await page.context().newCDPSession(page);
+  await client.send('HeapProfiler.enable');
+
+  const dispatch = async (methodName, ...args) => {
+    return await page.evaluate(async ({ methodName, args, scenariosPath }) => {
+      function getScenarios() {
+        if (!window.__leafSearchScenarios || Object.keys(window.__leafSearchScenarios).length === 0) {
+          let loaded = null;
+          try {
+            loaded = require(scenariosPath);
+          } catch {}
+
+          if (!loaded || Object.keys(loaded).length === 0) {
+            try {
+              const fs = require('fs');
+              const content = fs.readFileSync(scenariosPath, 'utf8');
+              const fn = new Function('require', 'module', 'exports', 'window', 'document', 'process', content);
+              const m = { exports: {} };
+              fn(require, m, m.exports, window, document, process);
+              loaded = m.exports;
+            } catch {}
+          }
+          window.__leafSearchScenarios = loaded || {};
+        }
+        return window.__leafSearchScenarios;
+      }
+
+      const mod = getScenarios();
+      const fn = mod[methodName];
+      if (!fn) {
+        throw new Error(
+          `Method ${methodName} not found in scenarios (available: ${Object.keys(mod).join(', ')})`
+        );
+      }
+      return await fn(...args);
+    }, { methodName, args, scenariosPath: SCENARIOS_PATH });
+  };
+
+  const collectGarbage = async () => {
+    await client.send('HeapProfiler.collectGarbage');
+  };
+
+  const takeSnapshot = async (outputPath) => {
+    console.log(`[CDP Bridge] Taking heap snapshot via CDP/scenarios to: ${outputPath}...`);
+    await collectGarbage();
+    const snapInfo = await dispatch('takeSnapshot', outputPath);
+    return snapInfo;
+  };
+
+  const close = async () => {
+    try {
+      await browser.close();
+    } catch {}
+  };
+
+  return {
+    browser,
+    page,
+    client,
+    dispatch,
+    collectGarbage,
+    takeSnapshot,
+    close,
+  };
 }

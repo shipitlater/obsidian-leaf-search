@@ -112,7 +112,23 @@ export function createValidationSummary(report) {
         'unifiedSearchFoundItems',
         'switchTabModalOpened',
         'fileExplorerExists',
+        'fileRevealSuccess',
+        'folderRevealSuccess',
       ]),
+    ],
+    [
+      '기능 검증: 검색어 히스토리',
+      report.functional?.queryHistoryResults?.queryRestoredOnReopen === true,
+    ],
+    [
+      '기능 검증: Recent Files',
+      report.functional?.recentFilesResults?.hasRecentSection === true &&
+        report.functional?.recentFilesResults?.recentCountValid === true,
+    ],
+    [
+      '기능 검증: 폴더 상위 경로 하이라이트',
+      report.functional?.folderHighlightResults?.folderFound === true &&
+        report.functional?.folderHighlightResults?.hasPathMatchRanges === true,
     ],
     ['기능 검증: 플러그인 비활성화', report.functional?.disableResults?.noCrashOnDisableEnable === true],
     [

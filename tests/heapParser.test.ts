@@ -74,4 +74,59 @@ describe("힙 스냅샷 파서", () => {
       totalBytes: expect.any(Number),
     });
   }, 30000);
+
+  it("최근 리팩토링으로 분리된 헬퍼 객체 및 핵심 서비스 인스턴스를 정확히 집계한다", async () => {
+    const directory = createTemporaryDirectory();
+    const snapshotPath = path.join(directory, "extended-fixture.heapsnapshot");
+
+    const helperNames = [
+      "QueryHistoryManager",
+      "ModalActionExecutor",
+      "ResultRenderer",
+      "ExplorerHighlighter",
+      "ExplorerScrollHelper",
+      "InitialIndexBuilder",
+      "IndexMutationJournal",
+      "SearchCoordinator",
+      "OpenTabService",
+      "FolderSearchService",
+      "ExcerptService",
+    ];
+
+    const strings = ["", ...helperNames];
+    const nodes: number[] = [];
+    for (let i = 0; i < helperNames.length; i++) {
+      nodes.push(0, i + 1, i + 1, 32, 0, 0);
+    }
+
+    const snapshot = {
+      snapshot: {
+        meta: {
+          node_fields: ["type", "name", "id", "self_size", "edge_count", "trace_node_id"],
+        },
+        node_count: helperNames.length,
+      },
+      nodes,
+      edges: [],
+      strings,
+    };
+
+    writeFileSync(snapshotPath, JSON.stringify(snapshot), "utf8");
+
+    const counts = await parseHeapSnapshot(snapshotPath);
+
+    expect(counts).toMatchObject({
+      queryHistoryManager: 1,
+      modalActionExecutor: 1,
+      resultRenderer: 1,
+      explorerHighlighter: 1,
+      explorerScrollHelper: 1,
+      initialIndexBuilder: 1,
+      indexMutationJournal: 1,
+      searchCoordinator: 1,
+      openTabService: 1,
+      folderSearchService: 1,
+      excerptService: 1,
+    });
+  });
 });

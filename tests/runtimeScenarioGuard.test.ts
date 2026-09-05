@@ -12,7 +12,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 const require = createRequire(import.meta.url);
-const scenariosPath = path.resolve("scripts/runtime-validation/in-vault-scenarios.js");
+const scenariosPath = path.resolve("scripts/runtime-validation/in-vault-scenarios.cjs");
 const temporaryDirectories: string[] = [];
 
 type ScenarioModule = {

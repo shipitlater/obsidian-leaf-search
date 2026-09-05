@@ -36,6 +36,17 @@ export async function parseHeapSnapshot(filePath, { onProgress = () => {} } = {}
     miniSearch: 0,
     markdownIndexService: 0,
     explorerRevealAdapter: 0,
+    queryHistoryManager: 0,
+    modalActionExecutor: 0,
+    resultRenderer: 0,
+    explorerHighlighter: 0,
+    explorerScrollHelper: 0,
+    initialIndexBuilder: 0,
+    indexMutationJournal: 0,
+    searchCoordinator: 0,
+    openTabService: 0,
+    folderSearchService: 0,
+    excerptService: 0,
     detachedDomNodes: 0,
     detachedLeafSearchDom: 0,
     totalNodes: 0,
@@ -48,6 +59,17 @@ export async function parseHeapSnapshot(filePath, { onProgress = () => {} } = {}
     'MiniSearch',
     'MarkdownIndexService',
     'ExplorerRevealAdapter',
+    'QueryHistoryManager',
+    'ModalActionExecutor',
+    'ResultRenderer',
+    'ExplorerHighlighter',
+    'ExplorerScrollHelper',
+    'InitialIndexBuilder',
+    'IndexMutationJournal',
+    'SearchCoordinator',
+    'OpenTabService',
+    'FolderSearchService',
+    'ExcerptService',
   ]);
 
   // Read the tail first because snapshot node names point into the strings table.
@@ -173,6 +195,17 @@ export async function parseHeapSnapshot(filePath, { onProgress = () => {} } = {}
         else if (targetName === 'MiniSearch') counts.miniSearch++;
         else if (targetName === 'MarkdownIndexService') counts.markdownIndexService++;
         else if (targetName === 'ExplorerRevealAdapter') counts.explorerRevealAdapter++;
+        else if (targetName === 'QueryHistoryManager') counts.queryHistoryManager++;
+        else if (targetName === 'ModalActionExecutor') counts.modalActionExecutor++;
+        else if (targetName === 'ResultRenderer') counts.resultRenderer++;
+        else if (targetName === 'ExplorerHighlighter') counts.explorerHighlighter++;
+        else if (targetName === 'ExplorerScrollHelper') counts.explorerScrollHelper++;
+        else if (targetName === 'InitialIndexBuilder') counts.initialIndexBuilder++;
+        else if (targetName === 'IndexMutationJournal') counts.indexMutationJournal++;
+        else if (targetName === 'SearchCoordinator') counts.searchCoordinator++;
+        else if (targetName === 'OpenTabService') counts.openTabService++;
+        else if (targetName === 'FolderSearchService') counts.folderSearchService++;
+        else if (targetName === 'ExcerptService') counts.excerptService++;
       }
 
       if (detachedIndices.has(currentNameIdx)) {

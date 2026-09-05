@@ -67,17 +67,31 @@ export function generateTestDocuments(targetFolder, totalFiles = 5000) {
 
     // Vary each document within roughly 2 KB-8 KB.
     const paragraphCount = 15 + (i % 35);
-    const lines = [
+    const category = (subfolder || 'root').replace('/', '-');
+    const hasFrontmatter = i % 5 < 2;
+    const lines = [];
+
+    if (hasFrontmatter) {
+      lines.push(
+        '---',
+        `title: Frontmatter Title Sample ${i}`,
+        `aliases: ["MemAlias-${i}", "Topic-${category}-${i}"]`,
+        '---',
+        ''
+      );
+    }
+
+    lines.push(
       `# MemTest Note ${i}: Document Title Sample ${i}`,
       '',
       `Created at: 2026-08-24T19:00:00.000Z`,
-      `Tags: #tag-${i % 20} #category-${(subfolder || 'root').replace('/', '-')} #memtest`,
+      `Tags: #tag-${i % 20} #category-${category} #memtest`,
       '',
       `## Overview`,
       `This is a synthetic document generated for runtime memory validation task ${i}.`,
       '',
-      `## Section 1: Detailed Content`,
-    ];
+      `## Section 1: Detailed Content`
+    );
 
     for (let p = 0; p < paragraphCount; p++) {
       const para = sampleParagraphs[(i + p) % sampleParagraphs.length];

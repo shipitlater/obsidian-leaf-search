@@ -10,6 +10,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { generateTestDocuments } from "../scripts/runtime-validation/generate-vault.mjs";
 import * as runtimeBridge from "../scripts/runtime-validation/obsidian-bridge.mjs";
 import {
   createRunArtifactsDirectory,
@@ -60,7 +61,12 @@ function createPassingValidationReport() {
         unifiedSearchFoundItems: true,
         switchTabModalOpened: true,
         fileExplorerExists: true,
+        fileRevealSuccess: true,
+        folderRevealSuccess: true,
       },
+      queryHistoryResults: { queryRestoredOnReopen: true },
+      recentFilesResults: { hasRecentSection: true, totalRecent: 5, recentCountValid: true },
+      folderHighlightResults: { folderFound: true, hasPathMatchRanges: true },
       disableResults: { noCrashOnDisableEnable: true },
       themeResults: { lightThemeWorks: true, darkThemeWorks: true },
     },
@@ -270,5 +276,30 @@ describe("런타임 검증 실행 환경", () => {
       passed: false,
       failures: ["메모리 검증: MiniSearch"],
     });
+
+    const historyFailedReport = createPassingValidationReport();
+    historyFailedReport.functional.queryHistoryResults.queryRestoredOnReopen = false;
+
+    expect(createValidationSummary(historyFailedReport)).toEqual({
+      passed: false,
+      failures: ["기능 검증: 검색어 히스토리"],
+    });
+  });
+
+  it("테스트 문서를 생성할 때 일부 비율에 YAML Frontmatter를 포함한다", () => {
+    const targetFolder = createTemporaryDirectory("leaf-search-docs-");
+    const docInfo = generateTestDocuments(targetFolder, 10);
+
+    expect(docInfo.totalFiles).toBe(10);
+    const doc1 = readFileSync(path.join(targetFolder, "Inbox", "MemTest-00001.md"), "utf8");
+    const doc3 = readFileSync(
+      path.join(targetFolder, "Projects", "Frontend", "MemTest-00003.md"),
+      "utf8"
+    );
+
+    expect(doc1.startsWith("---\ntitle: Frontmatter Title Sample 1")).toBe(true);
+    expect(doc1).toContain('aliases: ["MemAlias-1"');
+    expect(doc3.startsWith("---\n")).toBe(false);
   });
 });
+

@@ -1,15 +1,23 @@
 import fs from 'fs';
 import path from 'path';
+import os from 'os';
+import net from 'net';
 import { execSync } from 'child_process';
 import { generateTestDocuments } from './generate-vault.mjs';
 import { parseHeapSnapshot } from './heap-parser.mjs';
 import {
+  connectCdpBridge,
   createVaultCommandRunner,
   dispatchScenario,
   getActiveVaultPath,
   prepareRuntimePlugin,
   takeHeapSnapshot,
 } from './obsidian-bridge.mjs';
+import {
+  findObsidianBinary,
+  launchIsolatedObsidian,
+  prepareIsolatedSandbox,
+} from './platform-launcher.mjs';
 import {
   createRunArtifactsDirectory,
   createValidationSummary,
@@ -22,6 +30,19 @@ let progressLogPath = null;
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function findAvailablePort(startPort = 9223) {
+  return new Promise((resolve) => {
+    const server = net.createServer();
+    server.listen(startPort, '127.0.0.1', () => {
+      const port = server.address().port;
+      server.close(() => resolve(port));
+    });
+    server.on('error', () => {
+      resolve(findAvailablePort(startPort + 1));
+    });
+  });
 }
 
 function log(msg) {
@@ -61,10 +82,66 @@ async function waitForPluginReady(dispatch, timeoutMs = 300000) {
 
 /** Runs the full real-vault functional and memory validation suite. */
 async function runValidation() {
-  const testVaultPath = await getActiveVaultPath();
-  const runInVault = createVaultCommandRunner(testVaultPath);
-  const dispatch = (methodName, ...args) => dispatchScenario(runInVault, methodName, ...args);
-  const takeSnapshot = (outputPath) => takeHeapSnapshot(runInVault, outputPath);
+  const isIsolated = !process.argv.includes('--active-vault');
+  const snapshotsDir = createRunArtifactsDirectory(SNAPSHOTS_ROOT);
+  progressLogPath = path.join(snapshotsDir, 'progress.log');
+  fs.writeFileSync(progressLogPath, '', 'utf8');
+
+  log('='.repeat(70));
+  log('Obsidian Runtime and Memory Validation Suite');
+  log('='.repeat(70));
+  log(
+    `[Suite] Execution Mode: ${isIsolated ? 'Isolated Automated Sandbox (Playwright CDP)' : 'Active Vault CLI Bridge'}`
+  );
+
+  const commitSha = execSync('git rev-parse HEAD', { encoding: 'utf8' }).trim();
+  log(`[Suite] Target Commit SHA: ${commitSha}`);
+
+  log('[Suite] Building production bundle...');
+  execSync('npm run build', { stdio: 'inherit' });
+
+  let testVaultPath;
+  let dispatch;
+  let takeSnapshot;
+  let launcher = null;
+  let cdpBridge = null;
+
+  if (isIsolated) {
+    const binaryPath = findObsidianBinary();
+    log(`[Suite] Found Obsidian binary: ${binaryPath}`);
+    const sandbox = prepareIsolatedSandbox(snapshotsDir, process.cwd());
+    testVaultPath = sandbox.vaultPath;
+    log(`[Suite] Prepared isolated vault: ${testVaultPath}`);
+    log(`[Suite] Prepared isolated user-data: ${sandbox.userDataPath}`);
+
+    const port = await findAvailablePort(9223);
+    log(`[Suite] Selected CDP debugging port: ${port}`);
+
+    launcher = await launchIsolatedObsidian({
+      binaryPath,
+      vaultPath: testVaultPath,
+      userDataPath: sandbox.userDataPath,
+      port,
+    });
+    log('[Suite] Obsidian isolated process spawned and CDP port ready.');
+
+    cdpBridge = await connectCdpBridge(port);
+    dispatch = cdpBridge.dispatch;
+    takeSnapshot = cdpBridge.takeSnapshot;
+    log('[Suite] Playwright connected to Obsidian over CDP.');
+  } else {
+    testVaultPath = await getActiveVaultPath();
+    log(`[Suite] Active test vault: ${testVaultPath}`);
+    const runInVault = createVaultCommandRunner(testVaultPath);
+    dispatch = (methodName, ...args) => dispatchScenario(runInVault, methodName, ...args);
+    takeSnapshot = (outputPath) => takeHeapSnapshot(runInVault, outputPath);
+
+    const pluginPath = deployPluginBundle(process.cwd(), testVaultPath);
+    log(`[Suite] Plugin bundle deployed: ${pluginPath}`);
+    await prepareRuntimePlugin(runInVault);
+    log('[Suite] LeafSearch plugin enabled and reloaded.');
+  }
+
   const parseSnapshot = (snapshotPath) =>
     parseHeapSnapshot(snapshotPath, {
       onProgress: ({ bytesRead, totalBytes }) => {
@@ -76,27 +153,7 @@ async function runValidation() {
       },
     });
 
-  const snapshotsDir = createRunArtifactsDirectory(SNAPSHOTS_ROOT);
-  progressLogPath = path.join(snapshotsDir, 'progress.log');
-  fs.writeFileSync(progressLogPath, '', 'utf8');
   const testDocsDir = path.join(testVaultPath, '__runtime_test_5000');
-
-  log('='.repeat(70));
-  log('Obsidian Runtime and Memory Validation Suite');
-  log('='.repeat(70));
-  log(`[Suite] Active test vault: ${testVaultPath}`);
-
-  const commitSha = execSync('git rev-parse HEAD', { encoding: 'utf8' }).trim();
-  log(`[Suite] Target Commit SHA: ${commitSha}`);
-
-  log('[Suite] Building production bundle...');
-  execSync('npm run build', { stdio: 'inherit' });
-
-  const pluginPath = deployPluginBundle(process.cwd(), testVaultPath);
-  log(`[Suite] Plugin bundle deployed: ${pluginPath}`);
-  await prepareRuntimePlugin(runInVault);
-  log('[Suite] LeafSearch plugin enabled and reloaded.');
-
   const docInfo = generateTestDocuments(testDocsDir, 5000);
 
   try {
@@ -143,6 +200,18 @@ async function runValidation() {
     log('1.6 Verifying Light/Dark Theme & Modals...');
     const themeResults = await dispatch('verifyThemeAndPopout');
     log(`  -> Theme results: ${JSON.stringify(themeResults)}`);
+
+    log('1.7 Verifying Query History Navigation & Restore...');
+    const queryHistoryResults = await dispatch('verifyQueryHistory');
+    log(`  -> Query History results: ${JSON.stringify(queryHistoryResults)}`);
+
+    log('1.8 Verifying Recent Files On Empty Query...');
+    const recentFilesResults = await dispatch('verifyRecentFiles');
+    log(`  -> Recent Files results: ${JSON.stringify(recentFilesResults)}`);
+
+    log('1.9 Verifying Folder Search Parent Path Highlight...');
+    const folderHighlightResults = await dispatch('verifyFolderSearchPathHighlight');
+    log(`  -> Folder Highlight results: ${JSON.stringify(folderHighlightResults)}`);
 
     // Compare heap snapshots before and after repeated search and lifecycle work.
     log('\n' + '-'.repeat(50));
@@ -208,8 +277,8 @@ async function runValidation() {
     const report = {
       timestamp: new Date().toISOString(),
       commitSha,
-      obsidianVersion: '1.13.7',
-      osVersion: 'macOS 26.6.2',
+      obsidianVersion: initialStatus?.obsidianVersion || 'unknown',
+      osVersion: `${process.platform} ${os.release()}`,
       vaultFiles: docInfo.totalFiles,
       vaultSizeMB: (docInfo.totalBytes / (1024 * 1024)).toFixed(2),
       warmup,
@@ -220,6 +289,9 @@ async function runValidation() {
         navResults,
         disableResults,
         themeResults,
+        queryHistoryResults,
+        recentFilesResults,
+        folderHighlightResults,
       },
       memory: {
         baseline: { heapUsedMB: Number(baselineHeapMB.toFixed(2)), counts: baselineCounts },
@@ -258,7 +330,18 @@ async function runValidation() {
 
     return report;
   } finally {
-    log('[Suite] Test vault documents and configuration were retained for manual cleanup.');
+    if (cdpBridge) {
+      try {
+        await cdpBridge.close();
+      } catch {}
+    }
+    if (launcher) {
+      try {
+        await launcher.close();
+        log('[Suite] Isolated Obsidian process terminated cleanly.');
+      } catch {}
+    }
+    log('[Suite] Test run artifacts retained in: ' + snapshotsDir);
   }
 }
 
