@@ -1,7 +1,7 @@
 {
   "name": "leaf-search",
   "version": "1.0.0",
-  "description": "Fast file and folder search for Obsidian.",
+  "description": "Lightweight navigator for Obsidian",
   "main": "dist/main.js",
   "type": "module",
   "scripts": {
@@ -11,7 +11,10 @@
     "test": "vitest",
     "test:run": "vitest run",
     "test:memory": "node scripts/runtime-validation/index.mjs",
-    "version": "node scripts/version-bump.mjs && git add manifest.json versions.json"
+    "version": "node scripts/version-bump.mjs && git add manifest.json versions.json",
+    "bump:patch": "npm version patch --no-git-tag-version",
+    "bump:minor": "npm version minor --no-git-tag-version",
+    "bump:major": "npm version major --no-git-tag-version"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
