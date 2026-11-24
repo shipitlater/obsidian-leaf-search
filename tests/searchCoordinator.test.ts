@@ -259,7 +259,38 @@ describe("SearchCoordinator", () => {
     expect(section.items[0]?.pathMatchRanges).toBeUndefined();
   });
 
+  it("탭 검색은 본문과 프론트매터 alias로도 매칭하고 excerpt를 반환해야 한다", () => {
+    const file = { path: "docs/plan.md", basename: "plan", extension: "md" } as TFile;
+    const rawContent = [
+      "---",
+      "aliases:",
+      "  - Roadmap",
+      "---",
+      "",
+      "쿼리 최적화에 대한 상세 본문이다.",
+    ].join("\n");
+    const extracted = extractSearchNote(file, rawContent, {
+      frontmatter: { aliases: ["Roadmap"] },
+    } as CachedMetadata);
+    markdownIndexService.addOrUpdate(extracted.indexed, extracted.stored);
 
+    const leaf = createMockLeaf("docs/plan.md", "plan");
+    const other = createMockLeaf("docs/other.md", "other");
+    vi.mocked(fakeWorkspace.iterateAllLeaves).mockImplementation((cb) => {
+      cb(leaf);
+      cb(other);
+    });
+
+    const body = coordinator.searchTabs("최적화", fakeWorkspace);
+    expect(body.items).toHaveLength(1);
+    expect(body.items[0]?.path).toBe("docs/plan.md");
+    expect(body.items[0]?.excerpt).toContain("최적화");
+    expect(body.items[0]?.excerptMatchRanges).toBeDefined();
+
+    const alias = coordinator.searchTabs("roadmap", fakeWorkspace);
+    expect(alias.items).toHaveLength(1);
+    expect(alias.items[0]?.frontmatterMatch?.kind).toBe("alias");
+  });
 
   it("searchFolders는 슬라이스 이전 총 개수를 total로 반환해야 한다", () => {
     // Exceed the 50-result limit to distinguish the visible slice from total.

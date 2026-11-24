@@ -273,60 +273,106 @@ export class SearchCoordinator {
       };
     }
 
+    // Tabs use the same index search as files (title, frontmatter, headings, body, path).
+    const hitsByPath = new Map<string, MarkdownSearchResult>();
+    for (const hit of this.markdownIndexService.search(trimmedQuery, Infinity)) {
+      hitsByPath.set(hit.id, hit);
+    }
+
     const normalizedQuery = trimmedQuery.toLowerCase();
-    const keywords = normalizedQuery.split(/\s+/).filter(Boolean);
-    const scoredResults: OpenTabResult[] = [];
+    const queryTerms = normalizedQuery.split(/\s+/).filter(Boolean);
+    const indexedResults: OpenTabResult[] = [];
+    const titleOnlyResults: OpenTabResult[] = [];
 
     for (const tab of openTabs) {
-      const titleLower = tab.title.toLowerCase();
-      const pathLower = tab.path.toLowerCase();
+      const hit = hitsByPath.get(tab.path);
+      if (hit) {
+        const storedNote = this.markdownIndexService.getStoredNote(hit.id);
+        const effectiveTerms = hit.terms.length > 0 ? hit.terms : queryTerms;
+        const gen = storedNote
+          ? this.excerptService.generateExcerpt(storedNote, effectiveTerms)
+          : undefined;
+        const titleMatchRanges = this.excerptService.calculateMatchRanges(
+          tab.title,
+          effectiveTerms
+        );
 
-      const scored: KeywordScore | null = scoreKeywords(
-        keywords,
-        titleLower,
-        tab.title.length,
-        pathLower
-      );
-
-      if (scored) {
-        // Prefer recently active tabs when their text scores are otherwise close.
-        const mruBonus = tab.lastActivatedAt > 0 ? 10 : 0;
-        const finalScore = scored.totalScore + mruBonus;
-
-        let pathMatchRanges: MatchRange[] | undefined;
-        const pathKeywords = scored.pathMatchedKeywords ?? [];
-        if (pathKeywords.length > 0) {
-          const parentPath = getParentDisplayPath(tab.path, tab.title);
-          if (parentPath) {
-            const ranges = this.excerptService.calculateMatchRanges(parentPath, pathKeywords);
-            if (ranges.length > 0) pathMatchRanges = ranges;
-          }
-        }
-
-        scoredResults.push({
+        indexedResults.push({
           kind: "open-tab",
           key: tab.key,
           leaf: tab.leaf,
           file: tab.file,
-          score: finalScore,
+          score: hit.score,
           title: tab.title,
           path: tab.path,
           isDuplicated: tab.isDuplicated,
           isPopout: tab.isPopout,
           isPinned: tab.isPinned,
           lastActivatedAt: tab.lastActivatedAt,
-          titleMatchRanges:
-            scored.mergedRanges.length > 0 ? scored.mergedRanges : undefined,
-          pathMatchRanges,
+          excerpt: gen?.excerpt,
+          titleMatchRanges: titleMatchRanges.length > 0 ? titleMatchRanges : undefined,
+          excerptMatchRanges:
+            gen && gen.matchRanges.length > 0 ? gen.matchRanges : undefined,
+          pathMatchRanges: resolvePathMatchRanges(
+            storedNote,
+            tab.title,
+            hit,
+            this.excerptService
+          ),
+          frontmatterMatch: storedNote
+            ? selectFrontmatterMatch(storedNote, hit.terms, hit.match)
+            : undefined,
         });
+        continue;
       }
+
+      // Tabs the index does not return still match by substring on title or path.
+      const scored: KeywordScore | null = scoreKeywords(
+        queryTerms,
+        tab.title.toLowerCase(),
+        tab.title.length,
+        tab.path.toLowerCase()
+      );
+      if (!scored) continue;
+
+      let pathMatchRanges: MatchRange[] | undefined;
+      const pathKeywords = scored.pathMatchedKeywords ?? [];
+      if (pathKeywords.length > 0) {
+        const parentPath = getParentDisplayPath(tab.path, tab.title);
+        if (parentPath) {
+          const ranges = this.excerptService.calculateMatchRanges(parentPath, pathKeywords);
+          if (ranges.length > 0) pathMatchRanges = ranges;
+        }
+      }
+
+      titleOnlyResults.push({
+        kind: "open-tab",
+        key: tab.key,
+        leaf: tab.leaf,
+        file: tab.file,
+        score: scored.totalScore,
+        title: tab.title,
+        path: tab.path,
+        isDuplicated: tab.isDuplicated,
+        isPopout: tab.isPopout,
+        isPinned: tab.isPinned,
+        lastActivatedAt: tab.lastActivatedAt,
+        titleMatchRanges:
+          scored.mergedRanges.length > 0 ? scored.mergedRanges : undefined,
+        pathMatchRanges,
+      });
     }
 
-    scoredResults.sort((a, b) => {
+    // Index scores and keyword scores use different scales, so rank them as separate groups.
+    const compare = (a: OpenTabResult, b: OpenTabResult): number => {
       if (b.score !== a.score) return b.score - a.score;
       if (b.lastActivatedAt !== a.lastActivatedAt) return b.lastActivatedAt - a.lastActivatedAt;
       return a.path.localeCompare(b.path);
-    });
+    };
+    const scoredResults = [
+      ...indexedResults.sort(compare),
+      ...titleOnlyResults.sort(compare),
+    ];
 
     return {
       id: "open-tabs",
