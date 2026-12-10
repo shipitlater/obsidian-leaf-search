@@ -25,7 +25,7 @@ LeafSearch는 Obsidian을 위한 가벼운 탐색기입니다. 파일, 폴더, �
 ## 수동 설치
 
 1. [릴리스 페이지](https://github.com/shipitlater/obsidian-leaf-search/releases)에서 최신 릴리스의 `main.js`, `manifest.json`, `styles.css` 세 개의 파일을 내려받습니다.
-2. 볼트 아래 `<볼트>/.obsidian/plugins/leaf-search` 디렉토리를 생성하고 받은 파일을 모두 복사합니다.
+2. 볼트 아래 `<볼트>/.obsidian/plugins/leaf-search` 디렉터리를 생성하고 받은 파일을 모두 복사합니다.
 3. Obsidian 설정의 커뮤니티 플러그인 메뉴에서 LeafSearch를 활성화합니다.
 
 ## 개발 및 기여
