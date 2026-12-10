@@ -3,7 +3,7 @@ import type { TranslationSchema } from "../i18nTypes";
 export const ko: TranslationSchema = {
   settings: {
     language: {
-      name: "언어 (Language)",
+      name: "언어",
       desc: "LeafSearch의 표시 언어를 선택합니다.",
       options: {
         auto: "Obsidian 언어 설정 따름 (자동)",
@@ -12,16 +12,16 @@ export const ko: TranslationSchema = {
       },
     },
     defaultSearchMode: {
-      name: "기본 검색 모드 (Default search mode)",
+      name: "기본 검색 모드
       desc: "LeafSearch 실행 시 기본으로 열릴 검색 모드를 선택합니다.",
       options: {
-        unified: "파일 검색 (Notes & Open Tabs)",
-        folder: "폴더 검색 (Folders)",
+        unified: "파일 검색",
+        folder: "폴더 검색",
       },
     },
     revealInExplorerOnOpen: {
-      name: "선택한 파일 탐색기에서 보기 (Reveal selected file in explorer on open)",
-      desc: "검색 결과에서 파일을 열 때 File Explorer에서 해당 파일의 위치를 표시하고 중앙에 스크롤합니다.",
+      name: "선택한 파일 탐색기에서 보기",
+      desc: "검색 결과에서 파일을 열 때 탐색기에서 해당 파일의 위치를 표시하고 중앙에 스크롤합니다.",
     },
   },
   commands: {

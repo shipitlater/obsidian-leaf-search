@@ -15,8 +15,8 @@ export const en: TranslationSchema = {
       name: "Default search mode",
       desc: "Choose the default search mode when opening LeafSearch.",
       options: {
-        unified: "File search (Notes & Open Tabs)",
-        folder: "Folder search (Folders)",
+        unified: "File search",
+        folder: "Folder search",
       },
     },
     revealInExplorerOnOpen: {
