@@ -54,7 +54,6 @@ describe("LeafSearch 반응형 결과 레이아웃", () => {
     // The prompt modal must be fixed 80px from the top instead of centered.
     expect(css).toMatch(/\.modal\.leaf-search-modal\.prompt[^{]*\{[^}]*position:\s*absolute/);
     expect(css).toMatch(/top:\s*80px/);
-    expect(css).toContain(".modal-container:has(.leaf-search-modal.prompt)");
     // Delegate to prompt max-height (70vh) to keep fixed height bounds.
     expect(css).toMatch(/max-height:\s*70vh|var\(--prompt-max-height/);
     // Must be applied to the prompt modal itself, not the inner .leaf-search container.

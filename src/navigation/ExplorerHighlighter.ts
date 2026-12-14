@@ -50,12 +50,10 @@ export class ExplorerHighlighter {
       this.currentHighlightedEl = null;
     }
 
-    if (typeof document !== "undefined") {
-      const highlighted = document.querySelectorAll(
-        `.${TARGET_HIGHLIGHT_CLASS}`
-      );
-      highlighted.forEach((el) => el.classList.remove(TARGET_HIGHLIGHT_CLASS));
-    }
+    // The File Explorer lives in the main window even while a popout is active.
+    window.document
+      ?.querySelectorAll(`.${TARGET_HIGHLIGHT_CLASS}`)
+      .forEach((el) => el.classList.remove(TARGET_HIGHLIGHT_CLASS));
   }
 
   dispose(): void {

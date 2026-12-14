@@ -82,7 +82,8 @@ export class SearchModal extends Modal {
     this.isClosing = false;
     this.historyIndex = -1;
     this.lastSearchedQuery = null;
-    const { contentEl, modalEl } = this;
+    const { containerEl, contentEl, modalEl } = this;
+    containerEl.addClass("leaf-search-modal-container");
     modalEl.addClass("leaf-search-modal");
     modalEl.addClass("prompt");
     contentEl.empty();
@@ -254,7 +255,7 @@ export class SearchModal extends Modal {
 
     const isDocumentHidden =
       ownerWindow?.document?.visibilityState === "hidden" ||
-      (typeof document !== "undefined" && document.visibilityState === "hidden");
+      window.document?.visibilityState === "hidden";
     if (isDocumentHidden) {
       completeClose();
       return;

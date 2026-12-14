@@ -74,7 +74,7 @@ The main npm scripts are as follows.
 |---|---|
 | `npm run build` | Production build (generates `dist/main.js`) |
 | `npm run dev` | Watch build that rebuilds on changes |
-| `npm run lint` | ESLint code checks |
+| `npm run lint` | ESLint and Stylelint checks |
 | `npm run test:run` | Runs the full Vitest suite |
 
 Please report bugs and feature suggestions on [Issues](https://github.com/shipitlater/obsidian-leaf-search/issues). For code contributions, fork the repository and submit a Pull Request. Before sending a Pull Request, please make sure lint and tests pass.

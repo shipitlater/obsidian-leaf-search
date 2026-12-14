@@ -342,8 +342,8 @@ export class ExplorerRevealAdapter {
     this.scrollHelper.cancelCorrectionTimers();
 
     for (const [frame, resolve] of this.pendingAnimationFrames) {
-      if (typeof cancelAnimationFrame === "function") {
-        cancelAnimationFrame(frame);
+      if (typeof window.cancelAnimationFrame === "function") {
+        window.cancelAnimationFrame(frame);
       }
       resolve(false);
     }
