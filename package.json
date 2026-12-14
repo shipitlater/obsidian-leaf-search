@@ -1,6 +1,6 @@
 {
   "name": "leaf-search",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Lightweight navigator for Obsidian",
   "main": "dist/main.js",
   "type": "module",
