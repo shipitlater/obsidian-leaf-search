@@ -74,7 +74,7 @@ npm run dev
 |---|---|
 | `npm run build` | 프로덕션 빌드 (`dist/main.js` 생성) |
 | `npm run dev` | 변경 사항을 감시하는 워치 빌드 |
-| `npm run lint` | ESLint 코드 검사 |
+| `npm run lint` | ESLint와 Stylelint 검사 |
 | `npm run test:run` | Vitest 전체 테스트 실행 |
 
 버그 리포트와 기능 제안은 [Issues](https://github.com/shipitlater/obsidian-leaf-search/issues)에 남겨 주세요. 코드 기여는 저장소를 포크한 뒤 Pull Request로 제안해 주시면 됩니다. Pull Request를 보내기 전에는 lint와 test가 통과하는지 확인 부탁드립니다.

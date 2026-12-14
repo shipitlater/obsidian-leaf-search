@@ -7,7 +7,7 @@
 }
 
 /* Modal styling - delegate to prompt, fixed to top */
-.modal-container:has(.leaf-search-modal.prompt) {
+.modal-container.leaf-search-modal-container {
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -52,7 +52,7 @@
 .modal.leaf-search-modal .modal-header,
 .modal.leaf-search-modal .modal-close-button,
 .modal.leaf-search-modal .modal-header-button {
-  display: none !important;
+  display: none;
 }
 
 .leaf-search {
@@ -425,10 +425,10 @@ body.is-mobile .modal.leaf-search-modal.prompt,
 .is-mobile .leaf-search-modal.prompt,
 .is-mobile .modal.leaf-search-modal.prompt {
   --prompt-top: calc(var(--safe-area-inset-top, 0px) + var(--header-height, 50px) + var(--size-4-4, 16px));
+
   position: absolute;
   top: var(--prompt-top);
   max-height: min(var(--prompt-max-height, 70vh), calc(100vh - var(--prompt-top) - var(--safe-area-inset-bottom, 0px)));
-  max-height: min(var(--prompt-max-height, 70vh), calc(100dvh - var(--prompt-top) - var(--safe-area-inset-bottom, 0px)));
   width: var(--prompt-width, 700px);
   max-width: var(--prompt-max-width, 80vw);
   height: auto;
@@ -448,12 +448,26 @@ body.is-phone .modal.leaf-search-modal.prompt {
   max-width: 100vw;
   min-width: unset;
   border-radius: var(--touch-radius-xs, var(--radius-m)) var(--touch-radius-xs, var(--radius-m)) 0 0;
-  padding-bottom: var(--safe-area-inset-bottom, 0px);
+  padding-bottom: var(--safe-area-inset-bottom, 0);
   max-height: 100vh;
-  max-height: 100dvh;
   height: calc(100vh - var(--prompt-top));
-  height: calc(100dvh - var(--prompt-top));
   box-shadow: var(--shadow-s, var(--shadow-l));
+}
+
+/* Track the visible height while the on-screen keyboard is open; vh above is the fallback. */
+@supports (height: 100dvh) {
+  body.is-mobile .leaf-search-modal.prompt,
+  body.is-mobile .modal.leaf-search-modal.prompt,
+  .is-mobile .leaf-search-modal.prompt,
+  .is-mobile .modal.leaf-search-modal.prompt {
+    max-height: min(var(--prompt-max-height, 70vh), calc(100dvh - var(--prompt-top) - var(--safe-area-inset-bottom, 0px)));
+  }
+
+  body.is-phone .leaf-search-modal.prompt,
+  body.is-phone .modal.leaf-search-modal.prompt {
+    max-height: 100dvh;
+    height: calc(100dvh - var(--prompt-top));
+  }
 }
 
 body.is-mobile .leaf-search {

@@ -67,11 +67,13 @@ export function createMockElement(): any {
  */
 export class MockModal {
   app: any;
+  containerEl: any;
   modalEl: any;
   contentEl: any;
 
   constructor(app: any) {
     this.app = app;
+    this.containerEl = createMockElement();
     this.modalEl = createMockElement();
     this.contentEl = createMockElement();
   }
