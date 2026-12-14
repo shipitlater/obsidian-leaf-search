@@ -12,7 +12,7 @@ export const ko: TranslationSchema = {
       },
     },
     defaultSearchMode: {
-      name: "기본 검색 모드
+      name: "기본 검색 모드",
       desc: "LeafSearch 실행 시 기본으로 열릴 검색 모드를 선택합니다.",
       options: {
         unified: "파일 검색",
