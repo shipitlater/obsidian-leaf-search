@@ -6,7 +6,7 @@ export function isMarkdownFile(file: unknown): file is TFile {
     typeof file !== "object" ||
     file === null ||
     !("path" in file) ||
-    typeof (file as { path: unknown }).path !== "string"
+    typeof file.path !== "string"
   ) {
     return false;
   }

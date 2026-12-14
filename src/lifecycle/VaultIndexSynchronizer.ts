@@ -4,7 +4,7 @@ import { extractSearchNote } from "../search/noteExtraction";
 import { folderPrefix, isFolder, isMarkdownFile } from "../utils/fileUtils";
 
 interface PendingReindex {
-  timer: ReturnType<typeof setTimeout>;
+  timer: number;
   generation: number;
 }
 
@@ -68,14 +68,14 @@ export class VaultIndexSynchronizer {
 
     const existing = this.pendingReindexes.get(path);
     if (existing) {
-      clearTimeout(existing.timer);
+      window.clearTimeout(existing.timer);
     }
 
     const nextGen = ++this.operationSequence;
     this.pathGenerations.set(path, nextGen);
     this.markdownIndexService.markPathChanged(path);
 
-    const timer = setTimeout(() => {
+    const timer = window.setTimeout(() => {
       const pending = this.pendingReindexes.get(path);
       if (this.isDisposed || pending?.generation !== nextGen) {
         return;
@@ -150,7 +150,7 @@ export class VaultIndexSynchronizer {
     const prefix = folderPrefix(path);
     for (const [p, pending] of this.pendingReindexes.entries()) {
       if (p === path || p.startsWith(prefix)) {
-        clearTimeout(pending.timer);
+        window.clearTimeout(pending.timer);
         this.pendingReindexes.delete(p);
       }
     }
@@ -212,7 +212,7 @@ export class VaultIndexSynchronizer {
 
     this.isDisposed = true;
     for (const pending of this.pendingReindexes.values()) {
-      clearTimeout(pending.timer);
+      window.clearTimeout(pending.timer);
     }
     this.pendingReindexes.clear();
     this.pathGenerations.clear();

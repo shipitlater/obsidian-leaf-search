@@ -3,7 +3,7 @@ export const TARGET_HIGHLIGHT_CLASS = "leaf-search-folder-target";
 /** Manages visual highlight and temporary focus on revealed explorer elements. */
 export class ExplorerHighlighter {
   private currentHighlightedEl: HTMLElement | null = null;
-  private highlightTimer: ReturnType<typeof setTimeout> | null = null;
+  private highlightTimer: number | null = null;
 
   /** Highlights a row, optionally focuses it, and removes the highlight after 2 seconds. */
   applyHighlight(
@@ -16,7 +16,7 @@ export class ExplorerHighlighter {
     }
 
     if (this.highlightTimer) {
-      clearTimeout(this.highlightTimer);
+      window.clearTimeout(this.highlightTimer);
       this.highlightTimer = null;
     }
 
@@ -29,7 +29,7 @@ export class ExplorerHighlighter {
     }
 
     if (typeof setTimeout === "function") {
-      this.highlightTimer = setTimeout(() => {
+      this.highlightTimer = window.setTimeout(() => {
         this.highlightTimer = null;
         if (isCurrent()) {
           this.clearHighlight();
@@ -41,7 +41,7 @@ export class ExplorerHighlighter {
   /** Removes every highlight owned by this adapter. */
   clearHighlight(): void {
     if (this.highlightTimer) {
-      clearTimeout(this.highlightTimer);
+      window.clearTimeout(this.highlightTimer);
       this.highlightTimer = null;
     }
 

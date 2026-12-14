@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { getLanguage } from "obsidian";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   detectObsidianLocale,
   getEffectiveLocale,
@@ -8,6 +9,8 @@ import {
 } from "../src/i18n/i18n";
 import { en } from "../src/i18n/locales/en";
 import { ko } from "../src/i18n/locales/ko";
+
+vi.mock("obsidian", () => ({ getLanguage: vi.fn(() => "en") }));
 
 describe("i18n Engine", () => {
   beforeEach(() => {
@@ -117,28 +120,12 @@ describe("i18n Engine", () => {
       expect(getEffectiveLocale("ko")).toBe("ko");
     });
 
-    it("detects Korean from localStorage if set", () => {
-      const originalStorage = globalThis.window?.localStorage;
-      const mockStorage = {
-        getItem: (k: string) => (k === "language" ? "ko" : null),
-      };
-      // @ts-expect-error mock localStorage
-      globalThis.window = { localStorage: mockStorage };
-
+    it("follows Obsidian's language when set to auto", () => {
+      vi.mocked(getLanguage).mockReturnValue("ko");
       expect(detectObsidianLocale()).toBe("ko");
       expect(getEffectiveLocale("auto")).toBe("ko");
 
-      // @ts-expect-error restore
-      globalThis.window = { localStorage: originalStorage };
-    });
-
-    it("detects English when Obsidian language is not ko", () => {
-      const mockStorage = {
-        getItem: (k: string) => (k === "language" ? "ja" : null),
-      };
-      // @ts-expect-error mock localStorage
-      globalThis.window = { localStorage: mockStorage };
-
+      vi.mocked(getLanguage).mockReturnValue("ja");
       expect(detectObsidianLocale()).toBe("en");
       expect(getEffectiveLocale("auto")).toBe("en");
     });

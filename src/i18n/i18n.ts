@@ -1,3 +1,4 @@
+import { getLanguage } from "obsidian";
 import type { LanguageSetting, SupportedLocale, TranslationKey, TranslationSchema } from "./i18nTypes";
 import { en } from "./locales/en";
 import { ko } from "./locales/ko";
@@ -11,27 +12,7 @@ let currentLocale: SupportedLocale = "en";
 
 /** Detects the locale selected by the current Obsidian environment. */
 export function detectObsidianLocale(): SupportedLocale {
-  try {
-    if (typeof window !== "undefined" && window.localStorage) {
-      const storedLang = window.localStorage.getItem("language");
-      if (storedLang && storedLang.toLowerCase().startsWith("ko")) {
-        return "ko";
-      }
-    }
-
-    const globalObj = typeof globalThis !== "undefined" ? (globalThis as Record<string, unknown>) : {};
-    const momentFn = globalObj.moment as { locale?: () => string } | undefined;
-    if (typeof momentFn?.locale === "function") {
-      const momentLocale = momentFn.locale();
-      if (momentLocale && momentLocale.toLowerCase().startsWith("ko")) {
-        return "ko";
-      }
-    }
-  } catch {
-    // Use English when host locale detection is unavailable.
-  }
-
-  return "en";
+  return getLanguage().toLowerCase().startsWith("ko") ? "ko" : "en";
 }
 
 /** Resolves an automatic or explicit language setting to a supported locale. */

@@ -39,7 +39,7 @@ describe("SearchModal 상태 안내 및 오류 처리", () => {
 
     const statusEl = (modal as any).statusEl;
     expect(statusEl.setText).toHaveBeenCalledWith("인덱스 생성에 실패했습니다. 플러그인을 다시 로드해주세요.");
-    expect(statusEl.style.display).toBe("block");
+    expect(statusEl.style.display).not.toBe("none");
   });
 
   it("폴더 검색 모드에서 idle 상태일 때 모드 전환 힌트 안내를 표시해야 한다", () => {
@@ -59,7 +59,7 @@ describe("SearchModal 상태 안내 및 오류 처리", () => {
     expect(statusEl.setText).toHaveBeenCalledWith(
       "폴더 검색 모드입니다. (파일을 검색하려면 Tab 키를 누르세요)"
     );
-    expect(statusEl.style.display).toBe("block");
+    expect(statusEl.style.display).not.toBe("none");
   });
 
   it("인덱스 상태가 변경되면 현재 query로 다시 검색하고 닫힌 뒤에는 구독을 해제한다", () => {

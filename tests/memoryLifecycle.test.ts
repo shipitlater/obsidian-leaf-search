@@ -25,6 +25,7 @@ vi.mock("obsidian", async () => {
       empty: vi.fn(),
       setText: vi.fn(),
       style: {},
+      toggle: vi.fn(),
       addEventListener: vi.fn(() => {
         trackedResources.domListeners += 1;
       }),
@@ -119,6 +120,7 @@ vi.mock("obsidian", async () => {
 
   return {
     ...createFrontmatterApiTestDouble(),
+    getLanguage: vi.fn(() => "en"),
     Plugin: MockPlugin,
     Modal: MockModal,
     PluginSettingTab: MockSettingTab,
@@ -141,6 +143,7 @@ function createPluginApp(): App {
     },
     workspace: {
       on: vi.fn().mockReturnValue({}),
+      onLayoutReady: vi.fn((callback: () => void) => callback()),
       iterateAllLeaves: vi.fn(),
       getActiveFile: vi.fn().mockReturnValue(null),
     },

@@ -12,10 +12,8 @@ export function renderModalStatus(
 
   if (status === "failed") {
     statusEl.setText(t("modal.status.failed"));
-    statusEl.style.display = "block";
   } else if (status === "indexing") {
     statusEl.setText(t("modal.status.indexing"));
-    statusEl.style.display = "block";
   } else if (status === "empty") {
     if (mode === "tabs") {
       statusEl.setText(t("modal.status.emptyTabs"));
@@ -24,7 +22,6 @@ export function renderModalStatus(
     } else {
       statusEl.setText(t("modal.status.emptyFolders"));
     }
-    statusEl.style.display = "block";
   } else if (status === "idle") {
     if (mode === "tabs") {
       statusEl.setText(t("modal.status.idleTabs"));
@@ -37,8 +34,7 @@ export function renderModalStatus(
         isMobile() ? t("modal.status.idleFoldersMobile") : t("modal.status.idleFolders")
       );
     }
-    statusEl.style.display = "block";
-  } else {
-    statusEl.style.display = "none";
   }
+
+  statusEl.toggle(status !== "ready");
 }

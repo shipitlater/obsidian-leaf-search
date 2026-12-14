@@ -8,121 +8,20 @@ import {
   type LeafSearchSettings,
 } from "../src/settings/settingsTypes";
 
-interface MockSettingInstance {
-  name: string;
-  desc: string;
-  options: Record<string, string>;
-  dropdownChange?: (value: string) => void | Promise<void>;
-  toggleChange?: (value: boolean) => void | Promise<void>;
-}
-
 vi.mock("obsidian", () => {
-  const createMockElement = (): any => {
-    const children: any[] = [];
-    const el: any = {
-      empty: vi.fn(() => {
-        children.length = 0;
-      }),
-      children,
-      appendChild: vi.fn((child: any) => children.push(child)),
-    };
-    return el;
-  };
-
   class MockPluginSettingTab {
-    app: any;
-    plugin: any;
-    containerEl: any;
-
-    constructor(app: any, plugin: any) {
-      this.app = app;
-      this.plugin = plugin;
-      this.containerEl = createMockElement();
-    }
-
-    display() {}
-    hide() {}
-  }
-
-  const settingInstances: MockSettingInstance[] = [];
-
-  class MockSetting {
-    containerEl: any;
-    name = "";
-    desc = "";
-    options: Record<string, string> = {};
-    dropdownChange?: (value: string) => void | Promise<void>;
-    toggleChange?: (value: boolean) => void | Promise<void>;
-
-    constructor(containerEl: any) {
-      this.containerEl = containerEl;
-      settingInstances.push(this);
-    }
-
-    setName(name: string) {
-      this.name = name;
-      return this;
-    }
-
-    setDesc(desc: string) {
-      this.desc = desc;
-      return this;
-    }
-
-    addDropdown(cb: any) {
-      const dropdown = {
-        addOption: (val: string, display: string) => {
-          this.options[val] = display;
-          return dropdown;
-        },
-        setValue: (_val: string) => {
-          return dropdown;
-        },
-        onChange: (handler: (value: string) => void | Promise<void>) => {
-          this.dropdownChange = handler;
-          return dropdown;
-        },
-      };
-
-      cb(dropdown);
-      return this;
-    }
-
-    addToggle(cb: any) {
-      const toggle = {
-        setValue: (_val: boolean) => {
-          return toggle;
-        },
-        onChange: (handler: (value: boolean) => void | Promise<void>) => {
-          this.toggleChange = handler;
-          return toggle;
-        },
-      };
-
-      cb(toggle);
-      return this;
-    }
+    update = vi.fn();
   }
 
   return {
     PluginSettingTab: MockPluginSettingTab,
-    Setting: MockSetting,
-    __settingInstances: settingInstances,
+    getLanguage: () => "en",
   };
 });
 
-const getSettingInstances = async (): Promise<MockSettingInstance[]> => {
-  const mod = (await import("obsidian")) as unknown as {
-    __settingInstances: MockSettingInstance[];
-  };
-  return mod.__settingInstances;
-};
-
 describe("LeafSearchSettings", () => {
-  beforeEach(async () => {
+  beforeEach(() => {
     setLocale("en");
-    const instances = await getSettingInstances();
-    instances.length = 0;
   });
 
   it("기본 설정값이 올바르게 지정되어 있어야 한다", () => {
@@ -157,55 +56,41 @@ describe("LeafSearchSettings", () => {
     ).toEqual(DEFAULT_SETTINGS);
   });
 
-  it("display는 언어, 검색 모드, 토글 설정을 렌더링해야 한다", async () => {
-    const fakePlugin = createFakePlugin();
-    new LeafSearchSettingTab({} as never, fakePlugin).display();
+  it("저장되는 모든 설정을 설정 탭에서 바꿀 수 있어야 한다", () => {
+    const tab = new LeafSearchSettingTab({} as never, createFakePlugin());
 
-    const instances = await getSettingInstances();
-    expect(instances.map((s) => s.name)).toEqual([
-      t("settings.language.name"),
-      t("settings.defaultSearchMode.name"),
-      t("settings.revealInExplorerOnOpen.name"),
-    ]);
-    expect(instances[0]?.options).toHaveProperty("auto");
-    expect(instances[0]?.options).toHaveProperty("en");
-    expect(instances[0]?.options).toHaveProperty("ko");
-    expect(instances[1]?.options).toHaveProperty("unified");
-    expect(instances[1]?.options).toHaveProperty("folder");
+    const keys = tab
+      .getSettingDefinitions()
+      .map((item) => ("control" in item ? item.control?.key : undefined));
+
+    expect(keys.sort()).toEqual(Object.keys(DEFAULT_SETTINGS).sort());
   });
 
-  it("언어 드롭다운 변경 시 설정 반영, 로케일 적용, 저장 및 재렌더링을 수행해야 한다", async () => {
+  it("언어 변경 시 설정 반영, 로케일 적용, 저장 및 재렌더링을 수행해야 한다", async () => {
     const { fakePlugin, saves } = createFakePluginWithSaves();
     const tab = new LeafSearchSettingTab({} as never, fakePlugin);
-    tab.display();
 
-    let instances = await getSettingInstances();
-    const languageDropdown = instances[0]!;
-    expect(languageDropdown.name).toBe(t("settings.language.name"));
-
-    await languageDropdown.dropdownChange!("ko");
+    await tab.setControlValue("language", "ko");
 
     expect(fakePlugin.settings.language).toBe("ko");
     expect(saves.length).toBe(1);
     expect(t("commands.open")).toBe(ko.commands.open);
-
-    instances = await getSettingInstances();
-    expect(instances.length).toBe(6);
+    expect(tab.update).toHaveBeenCalledOnce();
   });
 
   it("검색 모드와 토글 변경 시 설정 반영 후 저장해야 한다", async () => {
     const { fakePlugin, saves } = createFakePluginWithSaves();
-    new LeafSearchSettingTab({} as never, fakePlugin).display();
+    const tab = new LeafSearchSettingTab({} as never, fakePlugin);
 
-    const instances = await getSettingInstances();
+    await tab.setControlValue("defaultSearchMode", "folder");
+    expect(saves.at(-1)?.defaultSearchMode).toBe("folder");
 
-    await instances[1]!.dropdownChange!("folder");
-    expect(fakePlugin.settings.defaultSearchMode).toBe("folder");
-    expect(saves.length).toBe(1);
-
-    await instances[2]!.toggleChange!(true);
-    expect(fakePlugin.settings.revealInExplorerOnOpen).toBe(true);
-    expect(saves.length).toBe(2);
+    await tab.setControlValue("revealInExplorerOnOpen", true);
+    expect(saves.at(-1)).toEqual({
+      language: "en",
+      defaultSearchMode: "folder",
+      revealInExplorerOnOpen: true,
+    });
   });
 });
 

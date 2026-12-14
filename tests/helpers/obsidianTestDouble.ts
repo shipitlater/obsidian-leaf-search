@@ -18,6 +18,9 @@ export function createMockElement(): any {
     empty: vi.fn(),
     setText: vi.fn(),
     style: {},
+    toggle: vi.fn((show: boolean) => {
+      el.style.display = show ? "" : "none";
+    }),
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
     focus: vi.fn(),
@@ -155,6 +158,7 @@ export function createObsidianModule() {
     Platform: { ...desktopPlatformDefaults },
     setIcon: vi.fn(),
     Notice: vi.fn(),
+    getLanguage: vi.fn(() => "en"),
     ...createFrontmatterApiTestDouble(),
   };
 }

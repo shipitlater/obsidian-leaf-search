@@ -16,7 +16,7 @@ function normalizeText(value: string): string {
 }
 
 function extractFrontmatterTitle(cache: CachedMetadata | null): string {
-  const value = parseFrontMatterEntry(cache?.frontmatter ?? null, "title");
+  const value: unknown = parseFrontMatterEntry(cache?.frontmatter ?? null, "title");
   return typeof value === "string" ? normalizeText(value) : "";
 }
 

@@ -22,14 +22,14 @@ export class ExplorerRevealAdapter {
     (isCurrent: boolean) => void
   >();
   private pendingFrameTimers = new Map<
-    ReturnType<typeof setTimeout>,
+    number,
     (isCurrent: boolean) => void
   >();
   private operationSequence = 0;
   private activeOperation = 0;
   private isDisposed = false;
 
-  get correctionTimers(): Set<ReturnType<typeof setTimeout>> {
+  get correctionTimers(): Set<number> {
     return this.scrollHelper.correctionTimers;
   }
 
@@ -289,13 +289,13 @@ export class ExplorerRevealAdapter {
 
     return new Promise((resolve) => {
       if (typeof requestAnimationFrame === "function") {
-        const frame = requestAnimationFrame(() => {
+        const frame = window.requestAnimationFrame(() => {
           this.pendingAnimationFrames.delete(frame);
           resolve(this.isOperationCurrent(operation));
         });
         this.pendingAnimationFrames.set(frame, resolve);
       } else {
-        const timer = setTimeout(() => {
+        const timer = window.setTimeout(() => {
           this.pendingFrameTimers.delete(timer);
           resolve(this.isOperationCurrent(operation));
         }, 16);
@@ -350,7 +350,7 @@ export class ExplorerRevealAdapter {
     this.pendingAnimationFrames.clear();
 
     for (const [timer, resolve] of this.pendingFrameTimers) {
-      clearTimeout(timer);
+      window.clearTimeout(timer);
       resolve(false);
     }
     this.pendingFrameTimers.clear();

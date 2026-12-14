@@ -12,7 +12,7 @@ function getMarkdownFileFromLeaf(leaf: WorkspaceLeaf, vault?: Vault): TFile | nu
     typeof view === "object" &&
     view !== null &&
     "getViewType" in view &&
-    typeof (view as { getViewType: unknown }).getViewType === "function" &&
+    typeof view.getViewType === "function" &&
     (view as { getViewType: () => string }).getViewType() === "markdown" &&
     "file" in view
   ) {
@@ -85,9 +85,8 @@ export class OpenTabService {
       if (!file) return;
 
       const container = (leaf as { getContainer?: () => { win?: unknown } }).getContainer?.();
-      const mainWindow = typeof window !== "undefined" ? window : globalThis;
       const isPopout =
-        container?.win !== undefined && container.win !== mainWindow;
+        container?.win !== undefined && container.win !== window;
       const isPinned =
         (leaf as { pinned?: boolean }).pinned === true ||
         (typeof leaf.getViewState === "function" && leaf.getViewState()?.pinned === true);

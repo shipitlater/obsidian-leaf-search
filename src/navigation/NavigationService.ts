@@ -8,7 +8,7 @@ function isMarkdownView(view: unknown): view is MarkdownView {
     typeof view === "object" &&
     view !== null &&
     "getViewType" in view &&
-    typeof (view as { getViewType: unknown }).getViewType === "function" &&
+    typeof view.getViewType === "function" &&
     (view as { getViewType: () => string }).getViewType() === "markdown" &&
     "editor" in view &&
     typeof (view as { editor: { focus?: unknown } }).editor?.focus === "function"
@@ -20,7 +20,7 @@ function hasFocusMethod(obj: unknown): obj is { focus: () => void } {
     typeof obj === "object" &&
     obj !== null &&
     "focus" in obj &&
-    typeof (obj as { focus: unknown }).focus === "function"
+    typeof obj.focus === "function"
   );
 }
 
@@ -29,13 +29,13 @@ function hasSetEphemeralState(obj: unknown): obj is { setEphemeralState: (state:
     typeof obj === "object" &&
     obj !== null &&
     "setEphemeralState" in obj &&
-    typeof (obj as { setEphemeralState: unknown }).setEphemeralState === "function"
+    typeof obj.setEphemeralState === "function"
   );
 }
 
 /** Opens notes or activates existing leaves while preserving editor focus. */
 export class NavigationService {
-  private focusTimer: ReturnType<typeof setTimeout> | null = null;
+  private focusTimer: number | null = null;
   private isDisposed = false;
 
   constructor(
@@ -74,7 +74,7 @@ export class NavigationService {
 
     doFocus();
     if (typeof setTimeout === "function") {
-      this.focusTimer = setTimeout(() => {
+      this.focusTimer = window.setTimeout(() => {
         this.focusTimer = null;
         doFocus();
       }, 30);
@@ -83,7 +83,7 @@ export class NavigationService {
 
   private clearFocusTimer(): void {
     if (this.focusTimer) {
-      clearTimeout(this.focusTimer);
+      window.clearTimeout(this.focusTimer);
       this.focusTimer = null;
     }
   }

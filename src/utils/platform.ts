@@ -20,16 +20,10 @@ function getObsidianPlatform(): ObsidianPlatform | undefined {
   }
 }
 
-/** Checks whether the current browser or host reports an Apple platform. */
+/** Checks whether the host reports an Apple platform. */
 export function isMac(): boolean {
   const platform = getObsidianPlatform();
-  if (typeof platform?.isMacOS === "boolean" || typeof platform?.isIos === "boolean") {
-    return Boolean(platform.isMacOS || platform.isIos);
-  }
-  return (
-    typeof navigator !== "undefined" &&
-    /Mac|iPod|iPhone|iPad/.test(navigator.userAgent)
-  );
+  return Boolean(platform?.isMacOS || platform?.isIos);
 }
 
 /** Backward-compatible alias for isMac(). */

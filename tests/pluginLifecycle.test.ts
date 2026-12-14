@@ -19,6 +19,7 @@ vi.mock("obsidian", async () => {
       empty: vi.fn(),
       setText: vi.fn(),
       style: {},
+      toggle: vi.fn(),
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
       focus: vi.fn(),
@@ -104,6 +105,7 @@ vi.mock("obsidian", async () => {
 
   return {
     ...createFrontmatterApiTestDouble(),
+    getLanguage: vi.fn(() => "en"),
     Plugin: MockPlugin,
     Modal: MockModal,
     PluginSettingTab: MockSettingTab,
@@ -201,6 +203,7 @@ describe("플러그인 생명주기 및 리소스 해제", () => {
       },
       workspace: {
         on: vi.fn().mockReturnValue({}),
+        onLayoutReady: vi.fn((callback: () => void) => callback()),
       },
     } as unknown as App;
 
@@ -229,6 +232,7 @@ describe("플러그인 생명주기 및 리소스 해제", () => {
       },
       workspace: {
         on: vi.fn().mockReturnValue({}),
+        onLayoutReady: vi.fn((callback: () => void) => callback()),
       },
     } as unknown as App;
 
@@ -258,6 +262,7 @@ describe("플러그인 생명주기 및 리소스 해제", () => {
       },
       workspace: {
         on: vi.fn().mockReturnValue({}),
+        onLayoutReady: vi.fn((callback: () => void) => callback()),
       },
     } as unknown as App;
     const plugin = new LeafSearchPlugin(mockApp, {} as any);
@@ -290,6 +295,84 @@ describe("플러그인 생명주기 및 리소스 해제", () => {
     expect(navigationDispose).toHaveBeenCalledOnce();
   });
 
+  /** layout 준비 시점과 vault 이벤트를 직접 제어하는 앱 대역을 만든다. */
+  function createStartupApp(files: Array<{ path: string; basename: string; extension: string }>) {
+    const layoutCallbacks: Array<() => void> = [];
+    const createHandlers: Array<(file: unknown) => void> = [];
+    const cachedRead = vi.fn().mockResolvedValue("본문");
+    const app = {
+      vault: {
+        on: vi.fn().mockImplementation((name: string, handler: (file: unknown) => void) => {
+          if (name === "create") createHandlers.push(handler);
+          return {};
+        }),
+        getMarkdownFiles: vi.fn().mockReturnValue(files),
+        getAbstractFileByPath: vi.fn((path: string) => files.find((f) => f.path === path) ?? null),
+        cachedRead,
+      },
+      metadataCache: {
+        on: vi.fn().mockReturnValue({}),
+        getFileCache: vi.fn().mockReturnValue(null),
+      },
+      workspace: {
+        on: vi.fn().mockReturnValue({}),
+        onLayoutReady: vi.fn((callback: () => void) => layoutCallbacks.push(callback)),
+      },
+    } as unknown as App;
+    return {
+      app,
+      cachedRead,
+      emitCreate: (file: unknown) => createHandlers.forEach((handler) => handler(file)),
+      finishLayout: () => layoutCallbacks.forEach((callback) => callback()),
+    };
+  }
+
+  const startupFiles = ["a", "b", "c"].map((name) => ({
+    path: `${name}.md`,
+    basename: name,
+    extension: "md",
+  }));
+
+  it("볼트 최초 로드의 create 이벤트로 기존 파일을 중복해서 읽지 않아야 한다", async () => {
+    vi.useFakeTimers();
+    try {
+      const { app, cachedRead, emitCreate, finishLayout } = createStartupApp(startupFiles);
+      const plugin = new LeafSearchPlugin(app, {} as any);
+
+      await plugin.onload();
+      startupFiles.forEach(emitCreate);
+      finishLayout();
+      await vi.advanceTimersByTimeAsync(1000);
+
+      expect(plugin.markdownIndexService.getState()).toBe("ready");
+      expect(cachedRead).toHaveBeenCalledTimes(startupFiles.length);
+
+      // layout 준비 이후에 생긴 파일은 계속 증분 인덱싱한다.
+      const added = { path: "new.md", basename: "new", extension: "md" };
+      startupFiles.push(added);
+      emitCreate(added);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(plugin.markdownIndexService.getStoredNote("new.md")).toBeDefined();
+      plugin.onunload();
+    } finally {
+      startupFiles.length = 3;
+      vi.useRealTimers();
+    }
+  });
+
+  it("layout 준비 전에 언로드하면 이후 인덱싱을 시작하지 않아야 한다", async () => {
+    const { app, cachedRead, finishLayout } = createStartupApp(startupFiles);
+    const plugin = new LeafSearchPlugin(app, {} as any);
+
+    await plugin.onload();
+    plugin.onunload();
+    finishLayout();
+    await Promise.resolve();
+
+    expect(app.vault.on).not.toHaveBeenCalled();
+    expect(cachedRead).not.toHaveBeenCalled();
+  });
+
   it("초기 read 대기 중 onunload하면 완료 결과와 후속 read를 반영하지 않아야 한다", async () => {
     const files = Array.from({ length: 7 }, (_, index) => ({
       path: `file-${index}.md`,
@@ -314,6 +397,7 @@ describe("플러그인 생명주기 및 리소스 해제", () => {
       },
       workspace: {
         on: vi.fn().mockReturnValue({}),
+        onLayoutReady: vi.fn((callback: () => void) => callback()),
       },
     } as unknown as App;
     const plugin = new LeafSearchPlugin(mockApp, {} as any);
@@ -348,6 +432,7 @@ describe("플러그인 생명주기 및 리소스 해제", () => {
       },
       workspace: {
         on: vi.fn().mockReturnValue({}),
+        onLayoutReady: vi.fn((callback: () => void) => callback()),
         getActiveFile: vi.fn().mockReturnValue(null),
       },
     } as unknown as App;
@@ -389,6 +474,7 @@ describe("플러그인 생명주기 및 리소스 해제", () => {
       },
       workspace: {
         on: vi.fn().mockReturnValue({}),
+        onLayoutReady: vi.fn((callback: () => void) => callback()),
         getActiveFile: vi.fn().mockReturnValue(activeFile),
       },
     } as unknown as App;
@@ -428,6 +514,7 @@ describe("플러그인 생명주기 및 리소스 해제", () => {
       },
       workspace: {
         on: vi.fn().mockReturnValue({}),
+        onLayoutReady: vi.fn((callback: () => void) => callback()),
         getActiveFile: vi.fn().mockReturnValue(activeFile),
       },
     } as unknown as App;
@@ -468,6 +555,7 @@ describe("플러그인 생명주기 및 리소스 해제", () => {
       },
       workspace: {
         on: vi.fn().mockReturnValue({}),
+        onLayoutReady: vi.fn((callback: () => void) => callback()),
       },
     } as unknown as App;
     const plugin = new LeafSearchPlugin(mockApp, {} as any);
@@ -496,6 +584,7 @@ describe("플러그인 생명주기 및 리소스 해제", () => {
       },
       workspace: {
         on: vi.fn().mockReturnValue({}),
+        onLayoutReady: vi.fn((callback: () => void) => callback()),
       },
     } as unknown as App;
 
@@ -525,6 +614,7 @@ describe("플러그인 생명주기 및 리소스 해제", () => {
       },
       workspace: {
         on: vi.fn().mockReturnValue({}),
+        onLayoutReady: vi.fn((callback: () => void) => callback()),
       },
     } as unknown as App;
     const plugin = new LeafSearchPlugin(mockApp, {} as any);

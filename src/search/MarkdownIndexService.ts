@@ -197,7 +197,7 @@ export class MarkdownIndexService {
       id: String(hit.id),
       score: hit.score,
       terms: hit.terms,
-      match: hit.match as Record<string, string[]>,
+      match: hit.match,
     }));
   }
 

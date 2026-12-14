@@ -9,7 +9,7 @@ import { isMobile, isPhone } from "../utils/platform";
 import { ModalActionExecutor } from "./ModalActionExecutor";
 import { renderModalFooter } from "./modalFooterRenderer";
 import { renderModalStatus } from "./modalStatusRenderer";
-import type { ResultSection, SearchModalState, SearchMode, SearchResult } from "./modalTypes";
+import type { SearchModalState, SearchMode } from "./modalTypes";
 import { QueryHistoryManager } from "./QueryHistoryManager";
 import { ResultRenderer } from "./ResultRenderer";
 
@@ -36,7 +36,7 @@ export class SearchModal extends Modal {
   private isOpen = false;
   private isClosing = false;
   private lastSearchedQuery: string | null = null;
-  private debounceTimer: ReturnType<typeof setTimeout> | null = null;
+  private debounceTimer: number | null = null;
   private domEventDisposers: Array<() => void> = [];
   private unsubscribeIndexState: (() => void) | null = null;
 
@@ -87,14 +87,6 @@ export class SearchModal extends Modal {
     modalEl.addClass("prompt");
     contentEl.empty();
 
-    // LeafSearch uses Escape and its own footer instead of Obsidian's close button.
-    const defaultCloseBtn = modalEl.querySelector?.(
-      ".modal-close-button, .modal-header-button"
-    ) as HTMLElement | null | undefined;
-    if (defaultCloseBtn) {
-      defaultCloseBtn.style.display = "none";
-    }
-
     const rootEl = contentEl.createDiv({ cls: "leaf-search" });
 
     const headerEl = rootEl.createDiv({ cls: "leaf-search-header" });
@@ -126,10 +118,10 @@ export class SearchModal extends Modal {
           type: "button",
           "aria-label": t("modal.clear"),
         },
-      }) as HTMLButtonElement;
+      });
       this.mobileClearButtonEl.setText("×");
       this.addDomEvent(this.mobileClearButtonEl, "pointerdown", (event) => {
-        (event as PointerEvent).preventDefault();
+        event.preventDefault();
       });
       this.addDomEvent(this.mobileClearButtonEl, "click", (event) => {
         event.preventDefault();
@@ -157,14 +149,14 @@ export class SearchModal extends Modal {
             "data-mode": mode,
             "aria-pressed": String(isActive),
           },
-        }) as HTMLButtonElement;
+        });
         buttonEl.setText(label);
         if (isActive) {
           buttonEl.addClass("is-active");
         }
         this.modeButtonEls[mode] = buttonEl;
         this.addDomEvent(buttonEl, "pointerdown", (event) => {
-          (event as PointerEvent).preventDefault();
+          event.preventDefault();
         });
         this.addDomEvent(buttonEl, "click", () => {
           if (this.state.isComposing) {
@@ -242,19 +234,19 @@ export class SearchModal extends Modal {
     const requestFrame: (callback: FrameRequestCallback) => void =
       ownerWindow && typeof ownerWindow.requestAnimationFrame === "function"
         ? ownerWindow.requestAnimationFrame.bind(ownerWindow)
-        : typeof requestAnimationFrame === "function"
-          ? requestAnimationFrame
-          : (cb: FrameRequestCallback) => setTimeout(cb, 0);
+        : typeof window.requestAnimationFrame === "function"
+          ? window.requestAnimationFrame.bind(window)
+          : (cb: FrameRequestCallback) => window.setTimeout(cb, 0);
 
     let closeCompleted = false;
-    let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+    let fallbackTimer: number | null = null;
     const completeClose = (): void => {
       if (closeCompleted) {
         return;
       }
       closeCompleted = true;
       if (fallbackTimer) {
-        clearTimeout(fallbackTimer);
+        window.clearTimeout(fallbackTimer);
         fallbackTimer = null;
       }
       super.close();
@@ -270,7 +262,7 @@ export class SearchModal extends Modal {
 
     requestFrame(completeClose);
     // Background Obsidian windows may pause animation frames indefinitely.
-    fallbackTimer = setTimeout(completeClose, 50);
+    fallbackTimer = window.setTimeout(completeClose, 50);
   }
 
   onClose(): void {
@@ -280,7 +272,7 @@ export class SearchModal extends Modal {
       SearchModal.lastQuery = this.inputEl.value;
     }
     if (this.debounceTimer) {
-      clearTimeout(this.debounceTimer);
+      window.clearTimeout(this.debounceTimer);
       this.debounceTimer = null;
     }
     this.state.sections = [];
@@ -341,7 +333,7 @@ export class SearchModal extends Modal {
     }
 
     this.addDomEvent(this.inputEl, "keydown", (event) => {
-      const e = event as KeyboardEvent;
+      const e = event;
 
       if (e.key === "Escape") {
         e.preventDefault();
@@ -467,9 +459,9 @@ export class SearchModal extends Modal {
       return;
     }
     if (this.debounceTimer) {
-      clearTimeout(this.debounceTimer);
+      window.clearTimeout(this.debounceTimer);
     }
-    this.debounceTimer = setTimeout(() => {
+    this.debounceTimer = window.setTimeout(() => {
       if (!this.isOpen || !this.inputEl) {
         return;
       }
@@ -505,7 +497,7 @@ export class SearchModal extends Modal {
     }
 
     if (this.debounceTimer) {
-      clearTimeout(this.debounceTimer);
+      window.clearTimeout(this.debounceTimer);
       this.debounceTimer = null;
     }
 
@@ -573,7 +565,7 @@ export class SearchModal extends Modal {
         this.app.vault
       );
 
-      this.state.sections = section.items.length > 0 ? [section as ResultSection<SearchResult>] : [];
+      this.state.sections = section.items.length > 0 ? [section] : [];
       this.state.flatSelectableItems = section.items;
       this.state.selectedIndex = this.resolveSelectionIndex(
         section.items.length,
@@ -588,7 +580,7 @@ export class SearchModal extends Modal {
         folders
       );
 
-      this.state.sections = section.items.length > 0 ? [section as ResultSection<SearchResult>] : [];
+      this.state.sections = section.items.length > 0 ? [section] : [];
       this.state.flatSelectableItems = section.items;
       this.state.selectedIndex = this.resolveSelectionIndex(
         section.items.length,
@@ -661,11 +653,11 @@ export class SearchModal extends Modal {
       // Wait for modal focus restoration before moving focus to the destination.
       await new Promise<void>((resolve) => {
         if (typeof requestAnimationFrame === "function") {
-          requestAnimationFrame(() => {
-            requestAnimationFrame(() => resolve());
+          window.requestAnimationFrame(() => {
+            window.requestAnimationFrame(() => resolve());
           });
         } else {
-          setTimeout(resolve, 0);
+          window.setTimeout(resolve, 0);
         }
       });
 
@@ -780,7 +772,7 @@ export class SearchModal extends Modal {
     this.state.query = "";
     this.historyManager.currentIndex = -1;
     if (this.debounceTimer) {
-      clearTimeout(this.debounceTimer);
+      window.clearTimeout(this.debounceTimer);
       this.debounceTimer = null;
     }
     this.updateClearButtonVisibility();
@@ -792,7 +784,6 @@ export class SearchModal extends Modal {
     if (!this.mobileClearButtonEl || !this.inputEl) {
       return;
     }
-    this.mobileClearButtonEl.style.display =
-      this.inputEl.value.length > 0 ? "" : "none";
+    this.mobileClearButtonEl.toggle(this.inputEl.value.length > 0);
   }
 }

@@ -2,7 +2,7 @@ import type { FileExplorerViewInternal } from "./explorerInternalTypes";
 
 /** Handles centered scrolling and layout correction timers for revealed tree nodes. */
 export class ExplorerScrollHelper {
-  correctionTimers = new Set<ReturnType<typeof setTimeout>>();
+  correctionTimers = new Set<number>();
 
   /** Centers a row immediately and repeats after layout changes at 60 ms and 160 ms. */
   centerElementInContainer(
@@ -60,7 +60,7 @@ export class ExplorerScrollHelper {
     callback: () => void,
     delayMs: number
   ): void {
-    const timer = setTimeout(() => {
+    const timer = window.setTimeout(() => {
       this.correctionTimers.delete(timer);
       if (isCurrent()) {
         callback();
@@ -71,7 +71,7 @@ export class ExplorerScrollHelper {
 
   cancelCorrectionTimers(): void {
     for (const timer of this.correctionTimers) {
-      clearTimeout(timer);
+      window.clearTimeout(timer);
     }
     this.correctionTimers.clear();
   }

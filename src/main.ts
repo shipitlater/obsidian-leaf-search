@@ -27,6 +27,7 @@ export default class LeafSearchPlugin extends Plugin implements LeafSearchPlugin
 
   activeModal: SearchModal | null = null;
   private initialIndexPromise: Promise<void> | null = null;
+  private isUnloaded = false;
 
   /** Builds the service graph, registers integrations, and starts indexing. */
   async onload(): Promise<void> {
@@ -51,9 +52,6 @@ export default class LeafSearchPlugin extends Plugin implements LeafSearchPlugin
       this.markdownIndexService
     );
 
-    // Keep the in-memory index aligned with vault and metadata changes.
-    this.vaultIndexSynchronizer.registerEvents(this);
-
     // Track active leaves so tab results can use recent activity as a tie-breaker.
     this.registerEvent(
       this.app.workspace.on("active-leaf-change", (leaf) => {
@@ -66,7 +64,19 @@ export default class LeafSearchPlugin extends Plugin implements LeafSearchPlugin
     this.addSettingTab(new LeafSearchSettingTab(this.app, this));
     registerCommands(this);
 
-    // Build the initial index in the background so the plugin can finish loading.
+    // Obsidian emits "create" for every existing file until the layout is ready.
+    this.app.workspace.onLayoutReady(() => this.startIndexing());
+  }
+
+  /** Starts vault synchronization and builds the initial index in the background. */
+  private startIndexing(): void {
+    if (this.isUnloaded) {
+      return;
+    }
+
+    // Keep the in-memory index aligned with changes made during and after the build.
+    this.vaultIndexSynchronizer.registerEvents(this);
+
     const initialIndexPromise = this.markdownIndexService.buildInitialIndex(
       this.app.vault,
       this.app.metadataCache
@@ -85,6 +95,7 @@ export default class LeafSearchPlugin extends Plugin implements LeafSearchPlugin
 
   /** Releases every long-lived reference and pending background resource. */
   onunload(): void {
+    this.isUnloaded = true;
     if (this.activeModal) {
       this.activeModal.close();
       this.activeModal = null;
