@@ -1,9 +1,9 @@
 {
   "id": "leaf-search",
   "name": "LeafSearch",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "minAppVersion": "1.13.0",
-  "description": "Fast file and folder search with open-tab prioritization.",
+  "description": "Search notes, folders, and open tabs from a single modal.",
   "author": "shipitlater",
   "isDesktopOnly": false
 }

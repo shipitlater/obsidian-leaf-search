@@ -57,6 +57,7 @@ const context = await esbuild.context({
   sourcemap: prod ? false : "inline",
   outfile: "dist/main.js",
   minify: prod,
+  keepNames: true,
   plugins: [copyPlugin],
 });
 
